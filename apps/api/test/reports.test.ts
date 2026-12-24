@@ -454,13 +454,49 @@ describe("a run's report", () => {
       expect(printed.figures.map((f) => [f.kind, f.item])).toEqual([["line", "line-1"]]);
     });
 
+    it("prints a line read on the run's load cases, with where the lines are, and no other run's (M22.19)", async () => {
+      await figureRow("line", "auto-locations", 0);
+      const sets = [
+        { set: 1, membrane: 1e8, membraneBendingStart: 1e8, membraneBendingEnd: 1e8, ratios: [], problem: null },
+        { set: 2, problem: "The run's stresses could not be read." },
+      ];
+      const ask = (line: object) => call("POST", `/api/runs/${runId}/report`, { cookie: alice, json: { lines: [line] } });
+      const refusal = {
+        error: '"Shell wall" was not read on this run\'s load cases. Open the run\'s results again and make the report.',
+      };
+      // The run has one result: a line read on load cases is another run's.
+      const other = await ask({ ...sentLine, set: 1, sets });
+      expect(other.status).toBe(409);
+      expect(await other.json()).toEqual(refusal);
+      const row = await env.DB.prepare("SELECT result FROM runs WHERE id = ?").bind(runId).first<{ result: string }>();
+      const result = JSON.parse(row?.result ?? "{}") as Record<string, unknown>;
+      const resultSets = [
+        { set: 1, kind: "loadCase", id: "lc-1", name: "Dead", result },
+        { set: 2, kind: "loadCase", id: "lc-2", name: "Wind", result },
+      ];
+      await env.DB.prepare("UPDATE runs SET result = ? WHERE id = ?")
+        .bind(JSON.stringify({ ...result, resultSets }), runId)
+        .run();
+      // One of them twice, a third the run does not have, tables of one the line was not read on, or
+      // the one of the two alone, which the report would print as every load case of the run.
+      for (const wrong of [{ sets: [sets[0], sets[0]] }, { sets: [...sets, { set: 3, problem: "x" }] }, { set: 2, sets: [sets[0]] }, { set: 1, sets: [sets[0]] }]) {
+        expect((await ask({ ...sentLine, ...wrong })).status).toBe(409);
+      }
+      expect((await ask({ ...sentLine, set: 1, sets })).status).toBe(202);
+      const printed = await params();
+      expect(printed.lines).toEqual([{ ...sentLine, set: 1, sets }]);
+      expect(printed.figures.map((f) => [f.kind, f.item])).toEqual([["line", "auto-locations"]]);
+    });
+
     it("names the setup's lines when the request sends none, as the examples loader's does", async () => {
       await figureRow("line", "line-1", 0);
+      await figureRow("line", "auto-locations", 1);
       expect((await call("POST", `/api/runs/${runId}/report`, { cookie: alice })).status).toBe(202);
       const printed = await params();
       expect(printed.unsentLines).toEqual(["Shell wall"]);
       expect(printed).not.toHaveProperty("lines");
-      // A graph of a line not sent is never printed: it may be from an earlier report.
+      // A graph of a line not sent, or where the lines were, is never printed: it may be from an
+      // earlier report.
       expect(printed.figures).toEqual([]);
     });
 

@@ -24,7 +24,7 @@ The local stresses at the nozzle and the pad's edge are compared with a WRC-styl
 
 ## Tolerances
 
-- Membrane stresses: 3 percent at both meshes. Both put one quadratic element through the shell's 10 mm wall, which reads the outside hoop stress about 1.5 percent low.
+- Membrane stresses: 3 percent at both meshes. The piping load pushes the shell slightly out of round, which Lamé's solution does not hold: under the axis the outside hoop stress is about 1.5 percent below it on every mesh.
 - Reactions and moments: 0.1 percent; the run sums its nodal reactions exactly.
 
 ## Convergence

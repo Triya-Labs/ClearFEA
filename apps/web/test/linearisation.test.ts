@@ -273,6 +273,116 @@ describe("a line through a Lamé cylinder's wall (SPEC 19.5)", () => {
   });
 });
 
+describe("a line that ends on a face bonded to another body (M22.19, ADR-399)", () => {
+  // Two blocks side by side along x, 10 mm each, with nodes of their own on the face between them,
+  // as the bodies of a bond have: body 1 (hexahedra) carries σyy = 100 + 2 (x/mm) MPa and body 2
+  // (tetrahedra) σyy = −40 MPa, so a value read in the wrong body shows.
+  const mesh = parseVolumeMesh(
+    mixedMesh({
+      hex: { divisions: [2, 2, 2], size: [0.01, 0.01, 0.01] },
+      tet: { divisions: [2, 2, 2], size: [0.01, 0.01, 0.01], origin: [0.01, 0, 0] },
+    }),
+  );
+  const [first, second] = mesh.bodies;
+  if (first === undefined || second === undefined) throw new Error("two bodies");
+  const inSecond = new Set(mesh.elements.subarray(mesh.start[second.firstElement] ?? 0));
+  const stress = new Float32Array(6 * mesh.nodeCount);
+  for (let n = 0; n < mesh.nodeCount; n++) stress[6 * n + 1] = inSecond.has(n) ? -40 * MPA : (100 + 2000 * (mesh.positions[3 * n] ?? 0)) * MPA;
+  const read = (from: Point3, to: Point3, count = 47) => {
+    const frame = lineFrame(from, to, null, [0.02, 0.01, 0.01], 0.025);
+    if (typeof frame === "string") throw new Error(frame);
+    const { samples, moved } = sampleLine(mesh, from, to, count);
+    const lin = linearise(samples, stress, frame, "asme", mesh.bodies);
+    if (typeof lin === "string") throw new Error(lin);
+    return { lin, moved };
+  };
+  const [y, z] = [0.0031, 0.0042];
+  // σyy is σy or σz of the line's frame: the one of the two that is not zero.
+  const hoop = (row: Linearisation["rows"]["membrane"]) => row.tensor[1] + row.tensor[2];
+
+  it.each([
+    ["ending on it", [0, y, z], [0.01, y, z], 1],
+    ["starting on it", [0.01, y, z], [0, y, z], -1],
+  ] as const)("reads the wall's own body to the end, %s", (_, from, to, sign) => {
+    for (const count of [3, 47, 101]) {
+      const { lin, moved } = read(from, to, count);
+      expect(lin.bodies).toEqual([1]);
+      expect(moved).toEqual([0, 0]);
+      expect(lineWarnings(lin, null, String).filter((w) => w.code === "bodies")).toEqual([]);
+      near(hoop(lin.rows.membrane), 110 * MPA, 1e-6);
+      near(hoop(lin.rows.totalStart), (sign > 0 ? 100 : 120) * MPA, 1e-6);
+      near(hoop(lin.rows.totalEnd), (sign > 0 ? 120 : 100) * MPA, 1e-6);
+      near(hoop(lin.rows.bendingEnd), sign * 10 * (1 + 2 / (count - 1) ** 2) * MPA, 1e-6);
+    }
+  });
+
+  it("reads the second body's own values for a line through it from the same face", () => {
+    const { lin } = read([0.01, y, z], [0.02, y, z]);
+    expect(lin.bodies).toEqual([2]);
+    near(hoop(lin.rows.totalStart), -40 * MPA, 1e-6);
+    near(hoop(lin.rows.membrane), -40 * MPA, 1e-6);
+  });
+
+  it("moves an end just past the face back onto the wall it runs through", () => {
+    const { lin, moved } = read([0, y, z], [0.0101, y, z]);
+    expect(lin.bodies).toEqual([1]);
+    // To within the hair outside an element that still counts as in it.
+    expect(moved[1]).toBeCloseTo(0.0001, 5);
+    near(hoop(lin.rows.totalEnd), 120 * MPA, 1e-4);
+  });
+
+  it("reads both bodies of a line that ends on the far side of a thin lining, at any number of points", () => {
+    // 50 mm of wall and 1 mm of lining: the lining is less than a step of the line at 47 points.
+    const lined = parseVolumeMesh(
+      mixedMesh({
+        hex: { divisions: [4, 2, 2], size: [0.05, 0.05, 0.05] },
+        tet: { divisions: [1, 2, 2], size: [0.001, 0.05, 0.05], origin: [0.05, 0, 0] },
+      }),
+    );
+    for (const count of [11, 47, 101]) {
+      const { samples, moved } = sampleLine(lined, [0, 0.0131, 0.0142], [0.051, 0.0131, 0.0142], count);
+      expect(moved).toEqual([0, 0]);
+      expect(samples.length).toBeCloseTo(0.051, 9);
+      const lin = linearise(samples, new Float32Array(6 * lined.nodeCount), { axes: AXIS.axes, kind: "automatic" }, "asme", lined.bodies);
+      if (typeof lin === "string") throw new Error(lin);
+      expect(lin.bodies).toEqual([1, 2]);
+    }
+  });
+
+  it.each([
+    [101, 11],
+    [101, 30],
+    [101, 57],
+    [999, 57],
+  ])("reads the wall under a pad on a curved bond, whose facets are not the wall's own (%i points, %i°)", (count, degrees) => {
+    // A nozzle's wall (body 2, r 24 to 30 mm) under a pad (body 1, r 30 to 36 mm) of a finer mesh:
+    // near the end some points lie in the pad's elements, or between the two bodies' facets.
+    const place = ([u, v, w]: [number, number, number]): [number, number, number] => {
+      const r = 0.024 + 0.012 * u;
+      return [r * Math.cos((v * Math.PI) / 2), r * Math.sin((v * Math.PI) / 2), 0.01 * w];
+    };
+    const nozzle = parseVolumeMesh(
+      mixedMesh({ hex: { divisions: [1, 6, 1], size: [0.5, 1, 1], origin: [0.5, 0, 0] }, tet: { divisions: [1, 4, 1], size: [0.5, 1, 1] }, place }),
+    );
+    const [pad] = nozzle.bodies;
+    const inPad = new Set(nozzle.elements.subarray(0, nozzle.start[pad?.elementCount ?? 0]));
+    const values = Float32Array.from({ length: 6 * nozzle.nodeCount }, (_, i) => (i % 6 === 2 ? (inPad.has((i - 2) / 6) ? -40 : 100) * MPA : 0));
+    const at = (r: number): Point3 => [r * Math.cos((degrees * Math.PI) / 180), r * Math.sin((degrees * Math.PI) / 180), 0.0042];
+    const { samples, moved } = sampleLine(nozzle, at(0.024), at(0.03), count);
+    const lin = linearise(samples, values, { axes: AXIS.axes, kind: "automatic" }, "en", nozzle.bodies);
+    if (typeof lin === "string") throw new Error(lin);
+    expect(lin.bodies).toEqual([2]);
+    expect(moved[1]).toBeLessThan(0.05 * 0.006);
+    for (const row of ["membrane", "membraneBendingEnd", "totalEnd"] as const) near(lin.rows[row].tensor[2], 100 * MPA, 1e-6);
+  });
+
+  it("still reads both bodies of a line through the two, and says so", () => {
+    const { lin } = read([0, y, z], [0.02, y, z]);
+    expect(lin.bodies).toEqual([1, 2]);
+    expect(lineWarnings(lin, null, (tag) => `Body ${tag}`).map((w) => w.code)).toContain("bodies");
+  });
+});
+
 describe("the line's frame", () => {
   it("about a coordinate system: x along the line, y hoop at its middle, z = x × y", () => {
     const [start, end] = radialLine(30);
