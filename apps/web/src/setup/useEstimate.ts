@@ -11,16 +11,16 @@ import {
   type CountRange,
   dofsPerNode,
   type ElementOrder,
-  elementLimitProblem,
-  limitElements,
-  hexahedralNodeWeightText,
+  estimatorTable,
+  largestModel,
+  limitMemoryText,
   type MeshCounts,
   type MeshJobBands,
   type MeshSettings,
   type MeshSizeEstimate,
-  maxElements,
   meshBeforeGenerate,
   meshJobBands,
+  meshNodes,
   type RunEstimate,
   type RunLanes,
   type RunKind,
@@ -30,6 +30,7 @@ import {
   SOLVER_LABELS,
   type Solver,
   solveBands,
+  solverLimitProblem,
   type Topology,
 } from "@clearfea/spec";
 import { useEffect, useState } from "react";
@@ -101,11 +102,11 @@ export interface BeforeGenerate {
   bands: SolveBands | null;
   solver: Solver;
   /**
-   * Why there are no bands: the solver cannot take this run, or even the range's low end is above
-   * its element limit, so the run would be refused; null when neither.
+   * Why there are no bands: the solver cannot take this run, or even the range's low end is more
+   * than it holds on the estimator's machine; null when neither.
    */
   problem: string | null;
-  /** The range's high end alone is above the solver's element limit: the mesh may be refused. */
+  /** The range's high end alone is more than the solver holds there: the mesh may be refused. */
   caution: string | null;
   /** What the mesh job is estimated to need to make the mesh (M23.3b, ADR-381). */
   meshing: MeshJobBands;
@@ -136,25 +137,24 @@ export function beforeGenerate(
   let problem = cannot;
   let caution: string | null = null;
   if (cannot === null) {
-    const limit = maxElements(solver, order, kind);
-    // Each end of the range as the limits count it: a mesh with hexahedra by what its hexahedral
-    // nodes need (M20.50, ADR-292).
+    // Each end of the range by the memory its degrees of freedom need with the solver and the
+    // analysis (M24.34, ADR-398) on the estimator's machine, since no server is asked yet: a mesh
+    // with hexahedra by what its hexahedral nodes need (M20.50, ADR-292), one body by its shape.
     const end = (which: "low" | "high"): MeshCounts => ({
       order,
       elements: size.elements[which],
       nodes: size.nodes[which],
       hexahedra: { elements: size.hexahedra.elements[which], nodes: size.hexahedra.nodes[which] },
+      ...(topology.bodies.length === 1 ? { largestBody: { nodes: size.nodes[which], elements: size.elements[which] } } : {}),
     });
-    if (limitElements(solver, end("low"), kind) > limit) {
-      // The run blocker's words, for a mesh not made yet.
-      problem = elementLimitProblem(solver, end("low"), kind)?.replace(/^The mesh has /, "The mesh would have about ") ?? null;
-    }
-    else if (limitElements(solver, end("high"), kind) > limit) {
-      const counted =
-        size.hexahedra.elements.high > 0
-          ? ` (a node of a hexahedron counted as about ${hexahedralNodeWeightText(solver, kind)} of a tetrahedron's)`
-          : "";
-      caution = `The high end of the range is above the ${limit.toLocaleString("en-US")} elements ${SOLVER_LABELS[solver]} can solve${counted}, so the mesh may be refused for this run. A coarser mesh makes that less likely.`;
+    const memoryBytes = estimatorTable.limitMemoryBytes;
+    const refusal = (which: "low" | "high") => solverLimitProblem(solver, end(which), kind, memoryBytes);
+    // The run blocker's words, for a mesh not made yet.
+    problem = refusal("low")?.replace(/^The model has /, "The model would have about ") ?? null;
+    if (problem === null && refusal("high") !== null) {
+      const high = end("high");
+      const { dofs: most } = largestModel({ ...high, nodes: meshNodes(high) }, solver, kind, { memoryBytes });
+      caution = `The high end of the range is above the about ${most.toLocaleString("en-US")} degrees of freedom ${SOLVER_LABELS[solver]} takes for a model like this one on a ${limitMemoryText()} machine, so the mesh may be refused for this run. A coarser mesh makes that less likely.`;
     }
   }
   return {

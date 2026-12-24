@@ -6,6 +6,7 @@
 import {
   atLaneStop,
   atStopCeiling,
+  atStopFloor,
   type RunFileName,
   validateImportResult,
   validateMeshResult,
@@ -297,10 +298,10 @@ function stoppedProblem(reason: StopReason, use: JobUse | null, job: Job | null)
   const time = use === null ? "" : ` after ${usedTime(use.billedSeconds)}`;
   const counted = use?.counted ? " The time it used counts as solver time used." : "";
   if (reason === "cancelled") return `You cancelled the run${time}.${counted} Run it again for results.`;
+  const from = (seconds: number) =>
+    atStopCeiling(seconds) ? "the 12-hour ceiling" : atStopFloor(seconds) ? "the shortest a run may have" : `${job?.stopMultiplier} × the estimated time`;
   const limit =
-    job?.stopAfterSeconds == null || job.stopMultiplier === null
-      ? ""
-      : ` of ${usedTime(job.stopAfterSeconds)} (${atStopCeiling(job.stopAfterSeconds) ? "the 12-hour ceiling" : `${job.stopMultiplier} × the estimated time`})`;
+    job?.stopAfterSeconds == null || job.stopMultiplier === null ? "" : ` of ${usedTime(job.stopAfterSeconds)} (${from(job.stopAfterSeconds)})`;
   return (
     `The run reached its stop limit${limit} and was stopped${time}.${counted} ` +
     "If it needs longer, raise the stop limit and run it again; a coarser mesh or a faster solver also shortens it."

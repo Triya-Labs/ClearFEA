@@ -8,7 +8,6 @@
 
 import {
   DEFAULT_STOP_MULTIPLIER,
-  elementLimitProblem,
   meshGateProblem,
   meshWarningsHeld,
   firstOrderProblem,
@@ -20,6 +19,7 @@ import {
   type RunResponse,
   type RunView,
   runSolverProblem,
+  solverLimitProblem,
   specRunKind,
   specSolver,
   stopLimitSeconds,
@@ -525,9 +525,10 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
   if (linear !== null) return c.json({ error: linear }, 409);
   const solver = specSolver(run.spec);
   const kind = specRunKind(run.spec);
-  // A mesh with hexahedra is counted by what its hexahedral nodes need (M20.50, ADR-292).
+  // Its size is judged by its degrees of freedom with this solver and analysis (M24.34, ADR-398),
+  // a mesh with hexahedra by what its hexahedral nodes need (M20.50, ADR-292).
   const counts = meshCounts({ ...mesh, elementCount: mesh.elementCount, nodeCount: mesh.nodeCount });
-  const cannot = runSolverProblem(solver, kind) ?? elementLimitProblem(solver, counts, kind);
+  const cannot = runSolverProblem(solver, kind);
   if (cannot !== null) return c.json({ error: cannot }, 409);
   const estimated = estimateRun(meshNodes(counts), mesh.order, await listMachineSizes(c.env.DB, switchedSizesOnly(c.env)), solver, kind);
   const size = (run.machineSize === null ? undefined : runSize(estimated, run.machineSize)) ?? runSize(estimated);
@@ -536,6 +537,9 @@ runs.post("/:id/rerun", launchesMachines, refusesInTrash("run"), async (c) => {
   // to its lane's time as a new run is (M23.3a, ADR-379).
   const sorted = await sortRun(c.env.DB, estimated, { nodes: meshNodes(counts), order: mesh.order, elements: mesh.elementCount, solver, kind });
   if ("error" in sorted) return c.json({ error: sorted.error }, 409);
+  // The solver's own ceiling after the lane, whose words give the size this server takes.
+  const tooLarge = solverLimitProblem(solver, counts, kind);
+  if (tooLarge !== null) return c.json({ error: tooLarge }, 409);
   const estimate = { ...estimated, seconds: sorted.seconds };
   // On the live site, no machine may be startable or the month's machine hours used up (M10.7).
   const noMachine = await machineRefusal(c.env);
