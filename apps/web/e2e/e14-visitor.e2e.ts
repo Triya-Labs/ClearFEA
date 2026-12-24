@@ -14,9 +14,10 @@
 // Examples tab; Start here copies it and the guided overlay leads through the geometry, the
 // material, the support and the load to Run, the user's own first result and the report. The mark
 // is gone afterwards.
-// Before it, two tests of their own: on a device that asks for dark, the landing page and the start
+// Before it, three tests of their own: on a device that asks for dark, the landing page and the start
 // page open light, a theme chosen on either stands on both, and a reload keeps it (M25.11, ADR-392);
-// and on a phone's screen, 390 px wide, a person signs in from an example with nothing of the page
+// on a tablet of 820 px the start page and an example are shown whole (M22.23, ADR-403); and on a
+// phone's screen, 390 px wide, a person signs in from an example with nothing of the page
 // beside the screen, and reads the note that stands in the workbench's place (M25.16, ADR-395).
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { besideTheScreen, FITS, readyToRun } from "./home";
@@ -69,6 +70,32 @@ test.describe("on a device that asks for dark", () => {
     await expect(root).toHaveAttribute("data-theme", "light");
     await page.reload();
     await expect(root).toHaveAttribute("data-theme", "light");
+  });
+});
+
+test.describe("on a tablet", () => {
+  test.use({ viewport: { width: 820, height: 1180 }, isMobile: true, hasTouch: true });
+
+  test("E-14: the start page and an example are shown whole, sign-in at the tablet's own size", async ({ page }) => {
+    const wide = () => page.evaluate(() => ({ laidOut: document.documentElement.clientWidth, inSight: Math.round(window.visualViewport?.width ?? 0) }));
+    // Laid out for 1024 px and all of it on the screen, a little smaller (M22.23, ADR-403).
+    await page.goto("/app");
+    await expect(page.getByRole("tablist", { name: "Start page" })).toBeVisible();
+    await expect.poll(wide).toEqual({ laidOut: 1024, inSight: 1024 });
+    expect(await besideTheScreen(page)).toEqual(FITS);
+    await page.goto(`/app/s/${EXAMPLE}`);
+    await expect(page.getByRole("complementary", { name: "Settings" })).toBeVisible();
+    await expect.poll(wide).toEqual({ laidOut: 1024, inSight: 1024 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024);
+    await page.screenshot({ path: `${OUT}/e14-tablet.png` });
+
+    // On its side the tablet is wider than the frame, and a page that fits it keeps its own size.
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await expect.poll(wide).toEqual({ laidOut: 1180, inSight: 1180 });
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("main", { name: "Sign in" })).toBeVisible();
+    await expect.poll(wide).toEqual({ laidOut: 820, inSight: 820 });
   });
 });
 

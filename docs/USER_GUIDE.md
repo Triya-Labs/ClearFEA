@@ -38,7 +38,7 @@ ClearFEA reports numerical results for the model as it is set up and never state
 ### Requirements
 
 - A laptop or desktop with a current version of Chrome, Edge, Firefox or Safari, and a mouse or trackpad. Nothing is installed on it.
-- A window at least 1280 pixels wide for the workbench. Sign-in, the Profile and Usage pages, this documentation and the page of a verification case also read on a phone. In place of the workbench a phone shows a note that it needs a larger screen.
+- A window at least 1280 pixels wide for the workbench. Sign-in, the Profile and Usage pages, this documentation, the page of a verification case and a run opened by a share link also read on a phone. In place of the workbench a phone shows a note that it needs a larger screen. A tablet narrower than 1024 pixels shows the workbench whole at a reduced scale.
 - The part or assembly as a STEP file (`.step` or `.stp`) with solid bodies.
 
 ### Visitor access
@@ -1140,7 +1140,7 @@ The commands are in the Results tab's **Export** and **View** groups.
 
 ### Share link
 
-**Share** at the foot of the run's panel makes a read-only link to the run: the model, the results and the run record can be opened without signing in, and nothing else of the account. The link is shown once. **Revoke the link** ends it, and a new link replaces the old one.
+**Share** at the foot of the run's panel makes a read-only link to the run: the model, the results and the run record can be opened without signing in, and nothing else of the account. The link is shown once. **Revoke the link** ends it, and a new link replaces the old one. The page reads on a phone and a tablet as well: the model is first, with its tools and legend, then the results and the run record.
 
 ![A read-only link to a run](images/guide/17-share.jpg)
 
