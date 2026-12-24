@@ -24,6 +24,8 @@ export function storedSetup(spec: SimulationSpec, topology: FingerprintTopology)
  * The version of a setup as it is stored, on the preparation it is set up on: the CRC-32 and the
  * length of its JSON with the keys sorted. Two setups that differ have the same version about once
  * in four thousand million pairs of the same length, and a save is then taken as it was before.
+ * A page opened before a release works it out as that release did: worked out in another way, every
+ * page open then would be refused its next save as another tab's, until the page itself is loaded again.
  */
 export function setupVersion(stored: SimulationSpec, preparationId: string | null | undefined): string {
   const bytes = new TextEncoder().encode(canonicalJson([preparationId ?? null, stored]));

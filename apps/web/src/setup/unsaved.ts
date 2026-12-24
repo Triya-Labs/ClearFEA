@@ -53,9 +53,9 @@ export function readUnsaved(userId: string, simulationId: string): Unsaved | nul
   }
 }
 
-/** Forgets what was kept; with `version`, only while it is still that setup. */
-export function forgetUnsaved(userId: string, simulationId: string, version?: string): void {
-  if (version !== undefined && readUnsaved(userId, simulationId)?.version !== version) return;
+/** Forgets what was kept; with `versions`, only while it is one of those setups. */
+export function forgetUnsaved(userId: string, simulationId: string, versions?: readonly string[]): void {
+  if (versions !== undefined && !versions.includes(readUnsaved(userId, simulationId)?.version ?? "")) return;
   storage()?.removeItem(key(userId, simulationId));
 }
 

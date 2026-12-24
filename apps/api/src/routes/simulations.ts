@@ -356,6 +356,9 @@ function namedVersions(header: string | undefined): string[] | null {
   return header.split(",").map((tag) => tag.trim().replace(/^(?:W\/)?"(.*)"$/, "$1"));
 }
 
+/** How often a save is judged again because another was written while it was being read and checked. */
+const SAVE_TRIES = 4;
+
 /**
  * Replaces the simulation's whole setup. `If-Match` names the versions of it the edit started from
  * (`setupVersion`; several where the browser has had no answer to an earlier save of its own): with
@@ -369,45 +372,49 @@ simulations.put("/:id/spec", refusesInTrash("simulation"), async (c) => {
   if ("error" in body) return c.json({ error: body.error }, 400);
   // Items scoped by a saved selection hold its tags, written again from it on every save (M20.10d, ADR-231).
   const spec = withSelections(body.value);
-  const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
-  if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
-  if (spec.geometryId !== simulation.geometryId) {
-    return c.json(
-      { error: "A simulation stays on the geometry it was created on; the spec's geometryId cannot change." },
-      400,
-    );
-  }
-  const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
-  if (geometry === null) throw new Error("A simulation's geometry disappeared.");
-  const read = await simulationTopology(c.env, c.var.userId, simulation, geometry);
-  if ("error" in read) return c.json({ error: read.error }, 500);
-  // Every assignment is stored with its tag and its fingerprint (SPEC 3.4 rule 1, M20.3d).
-  const setup = withFingerprints(spec, read.topology);
-  // Before the setup itself is judged: one from another preparation has tags this one may lack.
   const from = namedVersions(c.req.header("If-Match"));
-  if (from !== null) {
-    const now = setupVersion(simulation.spec, simulation.preparationId);
-    if (!from.includes(now) && setupVersion(setup, simulation.preparationId) !== now) return c.json({ error: SETUP_CHANGED }, 412);
+  // A setup stored between the reading and the writing here is judged as any other is: another
+  // tab's refuses the save, and this tab's own earlier save, which the header names, does not.
+  for (let tries = 0; tries < SAVE_TRIES; tries++) {
+    const simulation = await getSimulation(c.env.DB, c.var.userId, c.req.param("id"));
+    if (simulation === null) return c.json({ error: NOT_FOUND }, 404);
+    if (spec.geometryId !== simulation.geometryId) {
+      return c.json(
+        { error: "A simulation stays on the geometry it was created on; the spec's geometryId cannot change." },
+        400,
+      );
+    }
+    const geometry = await getGeometry(c.env.DB, c.var.userId, simulation.geometryId);
+    if (geometry === null) throw new Error("A simulation's geometry disappeared.");
+    const read = await simulationTopology(c.env, c.var.userId, simulation, geometry);
+    if ("error" in read) return c.json({ error: read.error }, 500);
+    // Every assignment is stored with its tag and its fingerprint (SPEC 3.4 rule 1, M20.3d).
+    const setup = withFingerprints(spec, read.topology);
+    // Before the setup itself is judged: one from another preparation has tags this one may lack.
+    if (from !== null) {
+      const now = setupVersion(simulation.spec, simulation.preparationId);
+      if (!from.includes(now) && setupVersion(setup, simulation.preparationId) !== now) return c.json({ error: SETUP_CHANGED }, 412);
+    }
+    const problem = specProblem(spec, read.topology);
+    if (problem !== null) return c.json({ error: problem }, 400);
+    // Bonds found by Re-detect (M20.13a): only Re-detect writes them and their tolerance. A saved
+    // setup keeps them exactly as stored, the review of each pair excepted, so no tolerance and no
+    // pair reaches a run that Re-detect did not find (second read of M20.13a).
+    const detection = spec.bondDetection;
+    if (detection !== undefined && !sameDetection(spec, simulation.spec)) {
+      return c.json(
+        {
+          error:
+            "The setup's bonds and their detection tolerance are written by Re-detect only. Re-detect the bonds under Bonds, or leave bondDetection out to use the preparation's own.",
+        },
+        400,
+      );
+    }
+    const saved = await saveSpec(c.env.DB, c.var.userId, simulation.id, setup, from === null ? undefined : simulation);
+    if (saved === null) return c.json({ error: NOT_FOUND }, 404);
+    if (saved !== "changed") return c.json({ simulation: view(saved) } satisfies SimulationResponse);
   }
-  const problem = specProblem(spec, read.topology);
-  if (problem !== null) return c.json({ error: problem }, 400);
-  // Bonds found by Re-detect (M20.13a): only Re-detect writes them and their tolerance. A saved
-  // setup keeps them exactly as stored, the review of each pair excepted, so no tolerance and no
-  // pair reaches a run that Re-detect did not find (second read of M20.13a).
-  const detection = spec.bondDetection;
-  if (detection !== undefined && !sameDetection(spec, simulation.spec)) {
-    return c.json(
-      {
-        error:
-          "The setup's bonds and their detection tolerance are written by Re-detect only. Re-detect the bonds under Bonds, or leave bondDetection out to use the preparation's own.",
-      },
-      400,
-    );
-  }
-  const saved = await saveSpec(c.env.DB, c.var.userId, simulation.id, setup, from === null ? undefined : simulation);
-  if (saved === null) return c.json({ error: NOT_FOUND }, 404);
-  if (saved === "changed") return c.json({ error: SETUP_CHANGED }, 412);
-  return c.json({ simulation: view(saved) } satisfies SimulationResponse);
+  return c.json({ error: SETUP_CHANGED }, 412);
 });
 
 /**

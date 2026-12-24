@@ -146,6 +146,10 @@ function serveProject(first: SimulationSpec = plate) {
     ]),
     /** What a save is answered with instead, if anything. */
     refuse: null as Reply | null,
+    /** Whether a simulation cannot be read. */
+    down: false,
+    /** What a save waits for before it is stored and answered. */
+    hold: null as Promise<void> | null,
     writes: [] as string[],
     load: (id = "u-s1") => server.specs.get(id)?.loads[0] as { name: string; magnitude: { value: number } } | undefined,
     /** Another tab's save. */
@@ -170,6 +174,7 @@ function serveProject(first: SimulationSpec = plate) {
     if (/\/display$/.test(path)) return { status: 200, bytes: display };
     const [, id = "", rest = ""] = /^\/api\/simulations\/([^/?]+)(\/.*)?$/.exec(path) ?? [];
     if (server.specs.has(id)) {
+      if (method === "GET" && rest === "" && server.down) return { status: 503, json: { error: "The server is busy." } };
       if (method === "GET" && rest === "") return { status: 200, json: { simulation: view(id) } };
       if (method === "GET" && rest === "/meshes") {
         return { status: 200, json: { meshes: namedMeshes(view(id).spec).map((m) => ({ meshId: m.id, mesh: null })) } };
@@ -216,6 +221,7 @@ function serveProject(first: SimulationSpec = plate) {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       if (method !== "GET" && !String(input).endsWith("/opened")) server.writes.push(`${method} ${String(input)}`);
+      if (method === "PUT" && server.hold !== null) await server.hold;
       const reply = answer(method, String(input), init);
       return new Response(reply.bytes ?? (reply.json === undefined ? null : JSON.stringify(reply.json)), { status: reply.status });
     }),
@@ -331,6 +337,31 @@ describe("Undo after a deletion (M24.37)", () => {
     expect(row("Steel").getAttribute("aria-current")).toBe("true");
   });
 
+  it("is stored after a deletion that has had no answer yet, and a run waits for it", async () => {
+    const server = serveProject();
+    const nobody = () => {};
+    const { result } = renderHook(() => useSimulation(geometry, "u-s1", nobody, false, "alice"));
+    await waitFor(() => expect(result.current.setup.kind).toBe("open"));
+    const before = server.specs.get("u-s1") as SimulationSpec;
+    let answer = () => {};
+    server.hold = new Promise((done) => {
+      answer = done;
+    });
+    act(() => result.current.edit(removeItem(before, "pressure-1")));
+    act(() => void result.current.commit());
+    act(() => result.current.edit(before));
+    let stored: Promise<boolean> | undefined;
+    act(() => {
+      stored = result.current.commit();
+    });
+    answer();
+    // Generate and Run go on once this is true: what is stored by then is what is shown.
+    await act(async () => expect(await stored).toBe(true));
+    expect(server.writes).toEqual([PUT, PUT]);
+    expect(server.specs.get("u-s1")).toEqual(before);
+    expect(result.current.save.kind).toBe("saved");
+  });
+
   it("is of the last deletion alone, and goes with the next change of the setup", async () => {
     const server = serveProject();
     await openProject();
@@ -400,6 +431,24 @@ describe("a setup changed in another tab (M24.37)", () => {
     press("Save");
     await waitFor(() => expect(server.load()).toMatchObject({ name: "Push", magnitude: { value: 7 } }));
     expect(server.writes).toEqual([PUT, PUT]);
+  });
+
+  it("keeps the change on screen, and the button, where the setup cannot be read again", async () => {
+    const server = serveProject();
+    await openProject();
+    fireEvent.click(row("Pull"));
+    server.elsewhere(renamed);
+    type("7");
+    press("Save");
+    await settings().findByRole("alert");
+    server.down = true;
+    press("Reload the setup");
+    expect(await screen.findByText("The server is busy.")).toBeTruthy();
+    expect(magnitude().value).toBe("7");
+    server.down = false;
+    press("Reload the setup");
+    await waitFor(() => row("Push"));
+    await waitFor(() => expect(magnitude().value).toBe("1"));
   });
 
   it("opens the group where the item whose panel was open is gone", async () => {
@@ -537,6 +586,22 @@ describe("changes the server does not hold (M24.37)", () => {
     fireEvent.click(row("Pull"));
     expect(magnitude().value).toBe("9");
     await waitFor(() => expect(server.load()?.magnitude.value).toBe(9));
+  });
+
+  it("are not put back once the person has taken them back, though the save sent as the page was left had no answer", async () => {
+    const server = serveProject();
+    await openProject();
+    fireEvent.click(row("Pull"));
+    type("9");
+    server.refuse = { status: 503, json: { error: "The server is busy." } };
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    await waitFor(() => expect(server.writes).toHaveLength(1));
+    // The browser shows the page again as it was (Back), and another value is saved.
+    server.refuse = null;
+    type("5");
+    press("Save");
+    await waitFor(() => expect(server.load()?.magnitude.value).toBe(5));
+    await waitFor(() => expect(window.sessionStorage.length).toBe(0));
   });
 
   it("are kept too where the checks before a save refuse them, and are not sent", async () => {

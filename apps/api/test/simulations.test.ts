@@ -417,6 +417,22 @@ describe("saving the spec from a version of it (M24.37, ADR-407)", () => {
     expect((await read(opened.id)).spec.mesh.size?.value).toBe([3, 4, 5, 6][kept]);
   });
 
+  it("takes both of a tab's own saves sent at once, and the later one stands", async () => {
+    // Enter's save is under way as the page is left, whose save names it: whichever the API reads first.
+    const geometryId = await geometryRow(aliceId);
+    for (let k = 0; k < 20; k++) {
+      const opened = await created({ geometryId, name: `Static ${k}` });
+      const start = versionOf(opened);
+      const sent = setupVersion(withFingerprints(sized(geometryId, 4), TOPOLOGY), opened.preparationId);
+      const [, later] = await Promise.all([
+        save(opened.id, sized(geometryId, 4), `"${start}"`),
+        save(opened.id, sized(geometryId, 5), `"${start}", "${sent}"`),
+      ]);
+      expect(later?.status).toBe(200);
+      expect((await read(opened.id)).spec.mesh.size?.value).toBe(5);
+    }
+  });
+
   it("writes only over the setup and the preparation that were read, in the statement itself", async () => {
     const geometryId = await geometryRow(aliceId);
     const opened = await created({ geometryId, name: "Static 1" });

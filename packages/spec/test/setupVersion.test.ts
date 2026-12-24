@@ -26,6 +26,11 @@ describe("setupVersion", () => {
     expect(setupVersion({ ...spec, selections: undefined }, "p1")).toBe(setupVersion(spec, "p1"));
   });
 
+  it("is worked out as pages opened before a release do", () => {
+    // Another value here refuses the next save of every page open as the release is deployed.
+    expect(setupVersion({ b: [1, 0.5, null], a: "é" } as unknown as SimulationSpec, "p1")).toBe("8a032b52-34");
+  });
+
   it("is another for any change of the setup, of the order of its items or of the preparation", () => {
     const load = spec.loads[0];
     if (load === undefined) throw new Error("The fixture has no load.");

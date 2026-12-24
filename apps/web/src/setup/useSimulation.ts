@@ -86,6 +86,12 @@ interface Held {
   preparationId: string | null;
   /** The versions the stored setup may have for all this tab knows: the last it was told, then each it sent without an answer since. */
   versions: string[];
+  /**
+   * The last setup given to be stored, until the server has answered that it holds it; null once
+   * it has. While it is not null the draft may be the setup last known to be stored and yet not
+   * what will be: a deletion on its way that Undo has put back already.
+   */
+  sent: SimulationSpec | null;
   /** The server's words when it refused a save because the setup had been changed elsewhere, or null. */
   changed: string | null;
 }
@@ -155,7 +161,7 @@ export function useSimulation(
       const back = lost && kept.from.includes(now) ? kept : null;
       openId.current = view.id;
       // The save that was under way as the setup was left may still arrive, so its version is known too.
-      held.current = { id: view.id, preparationId: view.preparationId ?? null, versions: back === null ? [now] : [now, back.version], changed: null };
+      held.current = { id: view.id, preparationId: view.preparationId ?? null, versions: back === null ? [now] : [now, back.version], sent: null, changed: null };
       const spec = back?.spec ?? view.spec;
       draft.current = spec;
       stored.current = view.spec;
@@ -186,8 +192,10 @@ export function useSimulation(
         const now = setupVersion(result.value.spec, result.value.preparationId);
         // An answer that a later save's overtook says nothing new.
         if (sentAt >= 0) at.versions = [now, ...at.versions.slice(sentAt + 1)];
+        if (at.sent === spec) at.sent = null;
         if (held.current === at) stored.current = spec;
-        if (userId !== null) forgetUnsaved(userId, at.id, version);
+        // Any this save took the place of goes too: one kept as the page was left for a moment, whose answer never came.
+        if (userId !== null) forgetUnsaved(userId, at.id, [...from, version]);
       } else if (result.kind === "error" && result.changed) at.changed = result.problem;
       return result;
     },
@@ -204,7 +212,7 @@ export function useSimulation(
     const spec = draft.current;
     const on = topology.current;
     if (readOnly || userId === null || at === null || spec === null || on === null || at.changed !== null) return false;
-    if (sameSetup(spec, stored.current)) return false;
+    if (at.sent === null && sameSetup(spec, stored.current)) return false;
     const version = setupVersion(problemsOf(spec, on).length === 0 ? storedSetup(spec, on) : spec, at.preparationId);
     return keepUnsaved(userId, at.id, { spec, version, from: at.versions });
   }, [readOnly, userId]);
@@ -221,9 +229,10 @@ export function useSimulation(
       const spec = draft.current;
       const on = topology.current;
       if (readOnly || at === null || spec === null || on === null || at.changed !== null) return;
-      if (sameSetup(spec, stored.current)) return;
+      if (at.sent === null && sameSetup(spec, stored.current)) return;
       const kept = keep();
       if (problemsOf(spec, on).length > 0) return;
+      at.sent = spec;
       if (keepalive) {
         void send(at, spec, on, true);
         return;
@@ -348,7 +357,8 @@ export function useSimulation(
   /**
    * Stores the draft (Enter, moving to another node, and before a mesh or a run, which read the
    * stored setup). True once the API holds it; false when the draft has a problem, which then
-   * shows, or when the API refused it. An unchanged draft sends nothing, and neither does one of a
+   * shows, or when the API refused it. An unchanged draft sends nothing, unless a save of another
+   * setup has had no answer yet (Undo right after a deletion), and neither does one of a
    * setup known to have been changed in another tab, until it is reloaded (M24.37).
    */
   const commit = useCallback(async (): Promise<boolean> => {
@@ -362,11 +372,9 @@ export function useSimulation(
       setSave({ kind: "invalid", problems });
       return false;
     }
-    if (sameSetup(spec, stored.current)) {
-      await queue.current;
-      return true;
-    }
+    if (at.sent === null && sameSetup(spec, stored.current)) return true;
     setSave({ kind: "saving" });
+    at.sent = spec;
     const sent = queue.current.then(async () => at.changed ?? failed(await send(at, spec, on)));
     queue.current = sent;
     const problem = await sent;
@@ -378,25 +386,26 @@ export function useSimulation(
   /**
    * Opens the simulation again as the API holds it now, without the draft: after another tab
    * changed it (M24.37). Its meshes and runs are read again with it. Returns the setup, or null
-   * when it could not be read or another simulation was opened meanwhile.
+   * when another simulation was opened meanwhile or it could not be read, which is said: the draft
+   * then stays on screen, with the way to try again.
    */
   const reload = useCallback(async (): Promise<SimulationSpec | null> => {
     const at = held.current;
     if (at === null) return null;
+    const read = await getSimulation(at.id);
+    if (held.current !== at) return null;
+    const problem = failed(read);
+    if (problem !== null || read.kind !== "ok") {
+      if (read.kind === "error") toast.show(read.problem, "problem");
+      return null;
+    }
     held.current = null;
     draft.current = null;
     setSave({ kind: "saved" });
     setSetup({ kind: "loading" });
-    const read = await getSimulation(at.id);
-    if (openId.current !== at.id) return null;
-    const problem = failed(read);
-    if (problem !== null || read.kind !== "ok") {
-      setSetup({ kind: "failed", problem: problem ?? "" });
-      return null;
-    }
     setDiscards((n) => n + 1);
     return (await moved(read.value)) ? read.value.spec : null;
-  }, [failed, moved]);
+  }, [failed, moved, toast]);
 
   /** Puts the stored setup back in place of the draft (Esc), draws the panel again and gives that setup. */
   const discard = useCallback((): SimulationSpec | null => {

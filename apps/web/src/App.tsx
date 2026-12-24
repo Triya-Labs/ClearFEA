@@ -2917,6 +2917,8 @@ function Workbench({
    */
   async function generate(meshId: string) {
     if (await commitSetup()) void meshes.generate(meshId);
+    // Why it was not stored is in the settings pane, which may be hidden.
+    else setSettingsShown(true);
   }
   /**
    * Stores the setup, then asks for a run. The run is watched in Solve; Results is offered when it
@@ -2928,7 +2930,8 @@ function Workbench({
     // the dialog at Run's tick, given in the same press (M25.6), before the state holds it.
     const acknowledged = accepted || checksAcknowledged() ? warningsOf(preRunChecks()).map((c) => c.id) : [];
     const meshAcknowledged = accepted ? meshWaitWords() !== null : warningsAcknowledged;
-    if (!(await commitSetup())) return;
+    // Why it was not stored is in the settings pane, which may be hidden.
+    if (!(await commitSetup())) return setSettingsShown(true);
     const made = await runs.start(undefined, stopMultiplier, meshAcknowledged, acknowledged);
     openItem(made ? "run" : "control", spec, false);
   }
