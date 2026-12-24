@@ -536,6 +536,8 @@ describe("a step's job, cancelled (M24.36)", () => {
     expect(await screen.findByText("Waiting to start, 2nd in the queue.")).toBeTruthy();
     expect(screen.queryByText(/Previewing/)).toBeNull();
     expect(screen.getByRole("button", { name: "Apply" })).toHaveProperty("disabled", true);
+    // In the pane's foot, the one part of a long panel that stays in view.
+    expect(screen.getByRole("button", { name: "Cancel" }).closest(".ui-pane-foot")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect((await screen.findByText(words)).closest(".ui-notice")?.getAttribute("data-kind")).toBe("info");
     expect(screen.queryByRole("alert")).toBeNull();

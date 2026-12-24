@@ -1649,6 +1649,8 @@ describe("mesh", () => {
       const title = () => tree().getByRole("button", { name: "Mesh 1, incomplete" }).getAttribute("title");
       expect(title()).toBe("The mesh is not started yet. Waiting to start, 2nd in the queue.");
       const cancel = () => settings().getByRole("button", { name: "Cancel the mesh" });
+      // In the pane's foot, the one part of a long panel that stays in view.
+      expect(cancel().closest(".ui-pane-foot")).not.toBeNull();
       expect(cancel().getAttribute("title")).toBe("Cancelled before it starts, the mesh counts no solver time.");
       expect(settings().getByRole("button", { name: "Generate mesh" })).toHaveProperty("disabled", true);
 

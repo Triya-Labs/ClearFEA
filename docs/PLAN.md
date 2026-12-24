@@ -323,7 +323,7 @@ How to read a task:
 | Lane | Files | Milestones it carries |
 | --- | --- | --- |
 | Interface | `apps/web/` | M19 shell, M20.10 and M20.11, M21's panels and results tools, M22, M23.2b, M25 (by the files each task owns, M25's table), M24.29, M24.32 |
-| Server | `apps/api/`, its migrations | M19.4, M19.6a, M19.7a, M19.7c, M19.8, M19.9, M19.13, M19.16, M23.1a, M23.2a, M23.5a, M24.4, M24.8, M24.9, M24.12, M24.13, M24.14, M24.21, M24.24, M24.27 |
+| Server | `apps/api/`, its migrations | M19.4, M19.6a, M19.7a, M19.7c, M19.8, M19.9, M19.13, M19.16, M23.1a, M23.2a, M23.5a, M24.4, M24.8, M24.9, M24.12, M24.13, M24.14, M24.21, M24.24, M24.27, M24.36 |
 | Engine and physics | `worker/`, `verification/` | M19.6c, M19.6d, M20.1 to M20.9, M20.12, M21's deck and result work, M22.11 to M22.13, M23.2c, M23.3, M23.4, M24.10, M24.30 |
 | Compute manager | the manager and `infra/` | M23.1b, M23.1c, M23.5b, M24.1, M24.3, M24.15 to M24.20, M24.22, M24.31 |
 
