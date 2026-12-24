@@ -15,6 +15,9 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - **Drop a STEP file.** A STEP file dropped anywhere on the start page starts a project from it, and one dropped on the workbench is imported into the project open.
 - **Search the material library.** Any words of a material's name, product form or source find it, and the button that adds it stands under the list.
 - **Delete from the model tree.** Right-click a row of the tree to delete a material, support, load, saved selection, coordinate system, mesh size or method, a generated mesh or a run. A generated mesh and a run ask first. The other runs keep their numbers, and the solver time used stays counted.
+- **A model tree that folds.** Every row of the tree with items under it folds, with the arrow in front of it or the left and right arrow keys. More than ten bodies stand in a row of their own, folded until you open it, so that the mesh, supports, loads and runs of an assembly stay in view. A folded row still shows the marks of what is inside it, and the tree is as you left it when you open the project again.
+- **Suppress a body from the tree.** Right-click a body, or use the button of its panel, to open Suppress body with that body ticked.
+- **All and None on long lists.** A list of more than six bodies to tick has All and None above it and scrolls in a box of its own, so the fields after it stay in reach. The actions on all bonds stand above the list of bonds.
 - **Undo after a deletion.** Deleting a material, support, load, saved selection, coordinate system, load case, or a mesh size or method shows what was deleted with an Undo button for 20 seconds. Undo puts the item back with its faces, its values and everything that referred to it.
 - **Cancel a mesh, an import or a preparation.** Each can be stopped while it waits or while it is made, as a run can. A mesh cancelled before it starts counts no solver time, and one that has started counts the time it used; imports and preparations count none. A panel now says that its job waits, and where in the queue, until the server starts it.
 - **Selection and views.** A Body, Face, Edge and Vertex filter; box select; invert and Select other; tangent and same-area expansion, Extend to adjacent, Extend to limits and Flood blends; saved selections; hide, isolate and show all; named views; a transparency per body; measure and mass properties.
@@ -95,6 +98,8 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - In a narrow window a run or an example no longer opens with its model partly behind the settings pane.
 - A tablet held upright shows the start page, a project and the workbench whole, where the right side was cut off.
 - The results legend stays still when the pointer reaches the model, and a click just below it is no longer lost: the line naming the face under the pointer now stands below the legend.
+- The Bodies table shows each body's name, material, volume and mass whole, and "Go back to" an earlier preparation is no longer cut at the panel's edge.
+- The mapping report calls a suppressed body by its name, where it said "Body 4".
 - Choosing a modal analysis selects the SPOOLES solver, the one that solves it, where the first run stopped with an error that asked for it. Changing the analysis type back selects PaStiX again, and a solver you selected yourself stays.
 - A simulation you have not named is called by its analysis type, "Modal" or "Thermal stress" for example, in the model tree, the list of jobs and the report, where it was called "Static structural" whatever it solved.
 

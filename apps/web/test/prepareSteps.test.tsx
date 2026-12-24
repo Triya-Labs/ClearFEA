@@ -762,6 +762,27 @@ describe("the step panels (SPEC 3.8 rule 4: preview with before and after counts
     });
   });
 
+  it("Suppress body of an assembly: All and None, how many are ticked, and the selected bodies (M22.36)", () => {
+    const one = topology();
+    const bodies = Array.from({ length: 35 }, (_, k) => ({ ...(one.bodies[1] as Topology["bodies"][number]), tag: k + 1 }));
+    const labels = new Map(bodies.map((b) => [b.tag, `Bolt ${b.tag}`]));
+    render(<SuppressPanel {...panelProps({ topology: { ...one, bodies }, labels, picked: [3, 4] })} />);
+    const list = within(screen.getByRole("group", { name: "Bodies to suppress" }));
+    const ticked = () => list.getAllByRole<HTMLInputElement>("checkbox").filter((box) => box.checked).length;
+    expect(ticked()).toBe(2);
+    expect(rowValue("Bodies to suppress")).toBe("2 of 35");
+    fireEvent.click(list.getByRole("button", { name: "All: Bodies to suppress" }));
+    expect(ticked()).toBe(35);
+    expect(screen.getByText("Keep at least one body: suppressing every body leaves nothing to mesh.")).toBeTruthy();
+    fireEvent.click(list.getByRole("checkbox", { name: "Bolt 1" }));
+    expect(rowValue("Bodies to suppress")).toBe("34 of 35");
+    expect(screen.queryByText(/^Keep at least one body/)).toBeNull();
+    fireEvent.click(list.getByRole("button", { name: "None: Bodies to suppress" }));
+    expect(ticked()).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Use the 2 selected bodies" }));
+    expect(rowValue("Bodies to suppress")).toBe("2 of 35");
+  });
+
   // A refused step (SPEC 13.8, 17.14 rule 3; M22.4, ADR-327): the API's words as they come, the
   // time it gives to try again on the person's own clock, and Preview and Apply left pressable.
   it("a refused Apply shows the API's words and when to try again, and Apply stays pressable (M22.4)", async () => {

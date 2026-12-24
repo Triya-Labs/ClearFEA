@@ -457,10 +457,52 @@
   color: var(--ui-accent-text);
 }
 
+/* The room in front of the rows for the arrows that fold them (M22.36). */
+.shell > .pane-tree .tree {
+  padding-left: 7px;
+}
+
+.shell > .pane-tree .tree > li {
+  position: relative;
+}
+
 .shell > .pane-tree .tree .tree {
   margin-left: 13px;
   padding-left: var(--ui-space-2);
   border-left-color: var(--ui-line);
+}
+
+/* The rows in a folder of bodies are hardly drawn in, since their names are what is read there. */
+.shell > .pane-tree .tree .tree-folder > .tree {
+  margin-left: 0;
+  padding-left: 3px;
+}
+
+/* The arrow that folds a row stands on the line its level hangs on, in front of the row and under
+   its edge, so the rows keep their place and their width whether they fold or not. */
+.shell > .pane-tree .tree > li > .tree-row {
+  position: relative;
+  z-index: 1;
+}
+
+.shell > .pane-tree .tree-fold {
+  position: absolute;
+  top: 0;
+  left: -11px;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: var(--tree-row);
+  padding: 0;
+  border: none;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-card);
+  color: var(--ui-text-3);
+}
+
+.shell > .pane-tree .tree-fold:hover:not(:disabled) {
+  background: var(--ui-field-hover);
+  color: var(--ui-text);
 }
 
 .shell > .pane-tree .tree-badge {

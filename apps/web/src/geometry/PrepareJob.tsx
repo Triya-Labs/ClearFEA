@@ -533,19 +533,20 @@ export function MadePreparation({
       <Group
         title={preparation === null ? "New preparation" : preparationName(preparation)}
         hint="New simulations are set up on the current preparation. Each simulation already set up on this geometry opens its mapping report, which moves it to this preparation when accepted."
-        action={
-          before !== null && !wentBack ? (
-            <Button kind="quiet" disabled={busy} onClick={onGoBack}>
-              Go back to {preparationName(before)}
-            </Button>
-          ) : undefined
-        }
       >
         {rows !== null && (
           <ReadRow name="Its check" state={block !== null ? "error" : undefined}>
             {found.length === 0 ? "nothing found." : `${found.map((row) => `${row.name.toLowerCase()} ${row.count}`).join(", ")}.`}
             {block !== null && " An error is still there."}
           </ReadRow>
+        )}
+        {/* Under the name, not beside it: the two names together are wider than the panel (M22.36). */}
+        {before !== null && !wentBack && (
+          <div className="prepare-actions">
+            <Button kind="quiet" className="prepare-go-back" disabled={busy} onClick={onGoBack}>
+              Go back to {preparationName(before)}
+            </Button>
+          </div>
         )}
         {before !== null && wentBack && (
           <Lines>

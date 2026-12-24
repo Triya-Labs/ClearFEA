@@ -183,11 +183,14 @@ The tree lists the project's geometries and simulations. The open simulation hol
 
 F2 renames the open item and F3 finds tree rows by name.
 
-A right click on a row deletes what it stands for; Shift+F10, or the menu key, opens the same menu on the row that has the focus.
+The arrow in front of a row folds the items under it away and brings them back; the left and right arrow keys do the same for the row that has the focus. More than ten bodies stand in a row of their own, **Bodies**, with their number, folded until it is opened; so do more than ten suppressed bodies. A folded row carries the marks of what is inside it, and still lists the open item and what F3 finds. The browser remembers for each project what was folded.
+
+A right click on a row deletes what it stands for, or suppresses a body; Shift+F10, or the menu key, opens the same menu on the row that has the focus.
 
 | Row | The menu offers |
 | --- | --- |
 | A material, support, load, saved selection, coordinate system, local size or mesh method | To delete it, as its panel does |
+| A body | To suppress it: **Suppress body** opens with the body ticked |
 | **Load cases and combinations** | To delete every load case and combination; the loads stay |
 | A mesh | To delete the generated mesh and keep its settings, or, with two meshes or more, to delete the mesh and its settings |
 | A run | To delete the run ([Runs of a simulation](#runs-of-a-simulation)) |
@@ -506,7 +509,7 @@ A shared-topology group has these consequences:
 
 ### Suppress body
 
-**Suppress body** leaves bodies out of the mesh and the solve. Tick them, or select them in the viewer. A suppressed body stays listed under Geometry, struck through, named after the preparation it was suppressed from, such as **Body 1 of Preparation 2**, since bodies are numbered afresh in each preparation. Its row restores it: a new preparation with the same steps and the body included, without a material.
+**Suppress body** leaves bodies out of the mesh and the solve. Tick them, or select them in the viewer; **All** and **None** stand above a list of more than six. A right click on a body in the tree opens the step with that body ticked. A suppressed body stays listed under Geometry, struck through, named after the preparation it was suppressed from, such as **Body 1 of Preparation 2**, since bodies are numbered afresh in each preparation. Its row restores it: a new preparation with the same steps and the body included, without a material.
 
 ### Defeature
 
@@ -814,7 +817,7 @@ Touching faces of different bodies are bonded: the solver ties the nodes of one 
 
 The import pairs faces of different bodies within 0.1 mm. Where two bodies meet exactly over a part of a face only, such as a block on a wider plate, the import divides the faces first, so that the bond joins the shared area alone. Bodies with a small gap or a small overlap are left as the file has them and bonded across it.
 
-**Bonds** on the Connections tab lists each pair with its two bodies and faces, the shared area and the distance between them (touching, a gap or a penetration). Select a pair to show its faces, one blue and one pink. **Accept** each pair, or **Remove** it where the parts are not joined; a removed pair stays listed and can be restored. **Select all** applies either action to every pair.
+**Bonds** on the Connections tab lists each pair with its two bodies and faces, the shared area and the distance between them (touching, a gap or a penetration). Select a pair to show its faces, one blue and one pink. **Accept** each pair, or **Remove** it where the parts are not joined; a removed pair stays listed and can be restored. **Select all**, above the list, applies either action to every pair.
 
 ![The bonds of an assembly, with one pair selected](images/guide/bonds.jpg)
 
