@@ -75,9 +75,9 @@ describe("rows pasted into a property table (M21.10)", () => {
       problem: "The pasted text has 3 columns. Copy two: the temperature and the value, in this table's units.",
     });
     expect(pasteRows("20\t1\n30\t2", empty, 0, "value")).toMatchObject({ kind: "problem", problem: expect.stringMatching(/^Two columns were pasted into the value column/) });
-    expect(pasteRows("20\t1\n30\t2,5", empty, 0, "temperature")).toEqual({
+    expect(pasteRows("20\t1\n30\t2 mm", empty, 0, "temperature")).toEqual({
       kind: "problem",
-      problem: 'Pasted row 2 holds "2,5", which is not a number. Paste numbers only, with a point for decimals.',
+      problem: 'Pasted row 2 holds "2 mm", which is not a number. Paste numbers only.',
     });
     const many = Array.from({ length: 50 }, (_, k) => `${k}\t1`).join("\n");
     expect(pasteRows(many, empty, 0, "temperature")).toMatchObject({ kind: "rows", count: 50 });
@@ -85,6 +85,34 @@ describe("rows pasted into a property table (M21.10)", () => {
       kind: "problem",
       problem: "A table holds at most 50 rows; pasting here would make 51. Paste fewer rows.",
     });
+  });
+
+  it("reads decimal commas as a cell does, and guesses at none that can be read two ways (M24.35, ADR-402)", () => {
+    expect(pasteRows("20,5\t1,25\n100\t0,125", empty, 0, "temperature")).toEqual({
+      kind: "rows",
+      count: 2,
+      rows: [
+        { temperature: 20.5, value: 1.25 },
+        { temperature: 100, value: 0.125 },
+      ],
+    });
+    // In the first row too, which is no heading for holding no number that can be read.
+    expect(pasteRows("1,250\t2,500\n1300\t2,6", empty, 0, "temperature")).toEqual({
+      kind: "problem",
+      problem: "Pasted row 1: 1,250 can be read two ways. Type 1250 if the comma marks thousands, or 1.250 if it marks decimals.",
+    });
+    expect(pasteRows("20\t1\n30\t1,250,000", empty, 0, "temperature")).toEqual({
+      kind: "problem",
+      problem: "Pasted row 2: Leave out the marks between thousands: type 1250000.",
+    });
+    expect(pasteRows("Temperature\tValue\n20\t2,5", empty, 0, "temperature")).toMatchObject({ kind: "rows", count: 1 });
+    // Lines of a CSV file: 20 and 12, never a temperature of 20.12.
+    for (const text of ["20,12\n100,13", "Temperature,Alpha\n20,12\n100,13"]) {
+      expect(pasteRows(text, empty, 0, "temperature"), text).toMatchObject({ kind: "problem", problem: expect.stringContaining("one number with a decimal comma or two columns") });
+    }
+    // One column of decimals, where a line shows that the comma is no column's mark.
+    expect(pasteRows("20\n30,5", empty, 0, "temperature")).toMatchObject({ kind: "rows", count: 2 });
+    expect(pasteRows("20,5\n30,5", empty, 0, "value")).toMatchObject({ kind: "rows", count: 2 });
   });
 
   it("finds the first row not hotter than the row above it", () => {

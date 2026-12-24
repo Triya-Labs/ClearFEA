@@ -15,8 +15,10 @@ import {
   type MeshSettings,
   type MeshSizing,
   PRESET_NAMES,
+  PRESET_SETTINGS,
   type Quantity,
 } from "@clearfea/spec";
+import { useRef } from "react";
 import { ALGORITHM_NAMES } from "../commands/modes";
 import { useSizeUnits } from "../units/sizes";
 import { NumberField, QuantityField, ReadRow, SelectField, SliderField, TickField } from "../ui";
@@ -119,17 +121,31 @@ const GROWTH_OF: Record<MeshSizing["preset"], string> = { mechanical: "1.5", non
 export function AdvancedSizing({
   mesh,
   sizing,
+  chosen,
   onChange,
 }: {
   mesh: MeshSettings;
   sizing: MeshSizing;
+  /** How many times a preset has been chosen in the list. */
+  chosen: number;
   onChange: (changes: Partial<MeshSettings>) => void;
 }) {
   const set = (next: MeshSizing) => onChange({ sizing: next });
   const curvature = sizing.curvature ?? true;
   const proximity = sizing.proximity ?? true;
-  // A preset chosen again clears its own values: the fields start again from the preset's.
-  const fresh = `${sizing.preset}`;
+  // A preset chosen in the list clears its own values, and the fields start again from the preset's.
+  // Not when a value typed here makes the preset Custom: a field drawn again at its first digit
+  // loses the keyboard, and 25 would set 2.
+  const fresh = `${chosen}`;
+  // The preset a value was typed over. With none of the three set again (a refused text gives back
+  // the empty field of before), it is the preset again.
+  const over = useRef<{ preset: MeshSizing["preset"]; chosen: number } | null>(null);
+  const setOwn = (key: (typeof PRESET_SETTINGS)[number], value: Quantity | number | null) => {
+    if (sizing.preset !== "custom") over.current = { preset: sizing.preset, chosen };
+    const next = withPresetSetting(sizing, key, value);
+    const none = PRESET_SETTINGS.every((setting) => next[setting] == null);
+    set(none && over.current?.chosen === chosen ? withPreset(next, over.current.preset) : next);
+  };
   return (
     <>
       <QuantityField
@@ -149,7 +165,7 @@ export function AdvancedSizing({
         positive
         value={sizing.minSize ?? null}
         hint="Empty: the preset's, a twentieth of the largest element. A local size smaller than it is still kept. Setting it makes the preset Custom."
-        onChange={(value) => set(withPresetSetting(sizing, "minSize", value))}
+        onChange={(value) => setOwn("minSize", value)}
       />
       <TickField
         help="meshSettings"
@@ -167,7 +183,7 @@ export function AdvancedSizing({
           within={{ min: 3, max: 90 }}
           placeholder="automatic"
           hint="Degrees of arc one element may span. Empty: 36° for second-order elements at fineness 5, finer with the slider. Setting it makes the preset Custom."
-          onChange={(value) => set(withPresetSetting(sizing, "curvatureAngle", value))}
+          onChange={(value) => setOwn("curvatureAngle", value)}
         />
       )}
       <NumberField
@@ -178,7 +194,7 @@ export function AdvancedSizing({
         within={{ min: 1.05, max: 3 }}
         placeholder={GROWTH_OF[sizing.preset]}
         hint="How much larger an element may be than the one beside it. Above 2 the elements in between can come out as slivers. Setting it makes the preset Custom."
-        onChange={(value) => set(withPresetSetting(sizing, "growth", value))}
+        onChange={(value) => setOwn("growth", value)}
       />
       <TickField
         help="meshSettings"

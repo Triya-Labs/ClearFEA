@@ -13,6 +13,7 @@ import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useMode } from "../commands/modes";
 import type { HelpTopic } from "../setup/help";
 import { SUPPRESSED_NOTE } from "../setup/spec";
+import { Discarding } from "../ui/refusedOnLeaving";
 import { Button, FloatingCard, Group, Notice, NumberField, PaneFoot, PropertyRow, QuantityField, ReadRow, SelectField, Tick } from "../ui";
 import { fromSi, toSi } from "../units/convert";
 import { useSizeUnits } from "../units/sizes";
@@ -199,7 +200,8 @@ function StepCard({
         </>
       }
     >
-      {children}
+      {/* Nothing typed here is kept until Apply, so a field that goes has no value to be still at. */}
+      <Discarding.Provider value={null}>{children}</Discarding.Provider>
       {result !== null && asked !== null && (
         <StepOutcome
           result={result}

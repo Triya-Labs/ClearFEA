@@ -19,7 +19,7 @@ import type {
   Topology,
   TopologyBody,
 } from "@clearfea/spec";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Lines, PanelNotes } from "../geometry/parts";
 import {
   BodiesField,
@@ -169,13 +169,15 @@ export function RegionPanel({
   }, [key, onShape]);
   useEffect(() => () => onShape(null), [onShape]);
   const sphere = item.shape === "sphere";
+  // The centre's fields start again when it is put at the selection, and only then: drawn again at a
+  // value typed into one, the field would lose the keyboard after the first digit.
+  const [centred, setCentred] = useState(0);
   const atSelection = () => {
     if (selectionCentre === null) return;
+    setCentred((n) => n + 1);
     const q = (v: number): Quantity => ({ value: Number(fromSi(v, unit, "length").toPrecision(6)), unit });
     set({ centre: { x: q(selectionCentre[0] ?? 0), y: q(selectionCentre[1] ?? 0), z: q(selectionCentre[2] ?? 0) } });
   };
-  // The centre's fields start again when it is put at the selection.
-  const centreKey = JSON.stringify(item.centre);
   return (
     <FloatingCard
       className="prepare-card"
@@ -212,7 +214,7 @@ export function RegionPanel({
         )}
       </Group>
       <Group
-        key={centreKey}
+        key={centred}
         title="Centre"
         help="meshSize"
         hint="In global coordinates. Select faces, edges, vertices or bodies, then centre the region on them."

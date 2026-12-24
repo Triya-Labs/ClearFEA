@@ -451,6 +451,25 @@ describe("a setup changed in another tab (M24.37)", () => {
     await waitFor(() => expect(magnitude().value).toBe("1"));
   });
 
+  it("says nothing of a refused text when the setup is reloaded: its field's value is the other tab's now (M24.35)", async () => {
+    const server = serveProject();
+    await openProject();
+    fireEvent.click(row("Pull"));
+    server.elsewhere((spec) => ({ ...renamed(spec), loads: renamed(spec).loads.map((l) => ({ ...l, magnitude: { value: 5, unit: "MPa" } }) as typeof l) }));
+    type("7");
+    press("Save");
+    await settings().findByRole("alert");
+    type("1,250");
+    expect(magnitude().getAttribute("aria-invalid")).toBe("true");
+    press("Reload the setup");
+    await waitFor(() => expect(magnitude().value).toBe("5"));
+    // From then on a refused text says so again, and its notice is the only one.
+    type("1,250");
+    fireEvent.click(row("Held end"));
+    expect(await screen.findByText(/^“1,250” in Magnitude was not saved\. .* Magnitude is still 5 MPa\.$/)).toBeTruthy();
+    expect(screen.getAllByText(/was not saved/)).toHaveLength(1);
+  });
+
   it("opens the group where the item whose panel was open is gone", async () => {
     const server = serveProject();
     await openProject();

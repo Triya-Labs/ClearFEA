@@ -346,6 +346,19 @@
   white-space: normal;
 }
 
+.model-cell-reason {
+  /* As wide as its column, which it never widens: the words wrap under the cell. */
+  width: 0;
+  min-width: 100%;
+  white-space: normal;
+  padding: var(--ui-space-1) 0 0;
+  color: var(--ui-error);
+}
+
+.model-table tr:has(.model-cell-reason) > td {
+  vertical-align: top;
+}
+
 .model-table .ui-select {
   width: auto;
   margin-top: var(--ui-space-1);
@@ -428,6 +441,11 @@
   gap: var(--ui-space-2);
   color: var(--ui-text-2);
   font-size: var(--ui-text-sm);
+}
+
+/* What a refused field shows is not saved, so its panel's foot does not say Saved (M24.35). */
+.ui-card:has([aria-invalid="true"]) .model-saved[data-done] {
+  visibility: hidden;
 }
 
 .model-saved[data-done] svg {

@@ -26,7 +26,7 @@ function check(
   if (reading.kind === "empty") return { value: null };
   if (reading.kind === "problem") return { problem: reading.problem };
   if (positive && !(reading.value > 0)) return { problem: "Enter a value greater than 0." };
-  return reading.typed === null ? { value: reading.value } : { value: reading.value, converted: reading.text };
+  return reading.text === text ? { value: reading.value } : { value: reading.value, converted: reading.text };
 }
 
 export function QuantityInput({

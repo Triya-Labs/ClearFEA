@@ -637,7 +637,7 @@ const acts = (q: Quantity | null) => q !== null && q.value !== 0;
  * solver's input is written from the setup alone. A component emptied while another has a value
  * is 0 too. A 0 typed by itself fills in nothing, since it may be the first of three. `unit` is
  * the unit of a component that never had one. A component of `refused` shows a text that is no
- * value ("12,5"): it is not empty, so it stays without a value and the load incomplete.
+ * value ("1,250"): it is not empty, so it stays without a value and the load incomplete.
  */
 export function componentChanges(
   values: Components,

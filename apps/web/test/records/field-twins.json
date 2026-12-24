@@ -721,6 +721,7 @@
   "NumberField: bounds, whole numbers and what is not a number": {
    "reports": [
     12,
+    10,
     null,
     200
    ],
@@ -851,8 +852,10 @@
   "NumberField: inclusive bounds with their own words, and an upper bound that is allowed": {
    "reports": [
     1,
+    null,
     3,
     0.5,
+    0.3,
     7
    ],
    "seen": [

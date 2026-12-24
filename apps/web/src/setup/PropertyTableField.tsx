@@ -9,14 +9,17 @@
 
 import { type ExpansionTable, type PropertyTable, type PropertyTableRow, unitsTable } from "@clearfea/spec";
 import { Plus, Trash2, X } from "lucide-react";
-import { type ClipboardEvent, useState } from "react";
+import { type ClipboardEvent, useId, useState } from "react";
 import { Button, Dialog, Notice, PropertyRow, QuantityField, RowText } from "../ui";
+import { useRefusedOnLeaving } from "../ui/refusedOnLeaving";
+import { useEditedValue } from "../units/edited";
+import { readNumber } from "../units/parse";
 import { type QuantityKind, useSystemUnit } from "../units/system";
 import { PropertyGraph } from "./PropertyGraph";
 import "./model.css";
 import { type Column, MAX_TABLE_ROWS, notRising, type Pasted, pasteRows } from "./pasteRows";
 
-/** One cell's number: reported when the text is a number, null when empty. */
+/** One cell's number, read as a number field reads it: null when empty, its reason under it while refused. */
 function Cell({
   label,
   value,
@@ -30,23 +33,40 @@ function Cell({
   onPaste: (text: string) => boolean;
 }) {
   const [text, setText] = useState(value === null ? "" : String(value));
-  const bad = text.trim() !== "" && !Number.isFinite(Number(text));
+  const reading = readNumber(text);
+  const problem = reading.kind === "problem" ? reading.problem : undefined;
+  const reasonId = useId();
+  const edited = useEditedValue(value, onChange);
+  useRefusedOnLeaving(label, text, problem, value === null ? "" : String(value));
   return (
-    <input
-      className="ui-input ui-figures"
-      aria-label={label}
-      inputMode="decimal"
-      value={text}
-      aria-invalid={bad}
-      onPaste={(event: ClipboardEvent<HTMLInputElement>) => {
-        if (onPaste(event.clipboardData.getData("text/plain"))) event.preventDefault();
-      }}
-      onChange={(event) => {
-        setText(event.target.value);
-        const next = event.target.value.trim() === "" ? null : Number(event.target.value);
-        if (next === null || Number.isFinite(next)) onChange(next);
-      }}
-    />
+    <>
+      <input
+        className="ui-input ui-figures"
+        aria-label={label}
+        inputMode="decimal"
+        value={text}
+        aria-invalid={problem !== undefined}
+        aria-describedby={problem === undefined ? undefined : reasonId}
+        onPaste={(event: ClipboardEvent<HTMLInputElement>) => {
+          if (onPaste(event.clipboardData.getData("text/plain"))) event.preventDefault();
+        }}
+        onChange={(event) => {
+          setText(event.target.value);
+          const next = readNumber(event.target.value);
+          if (next.kind === "problem") edited.giveBack();
+          else edited.report(next.kind === "empty" ? null : next.value);
+        }}
+        onFocus={edited.begin}
+        onBlur={() => {
+          if (reading.kind === "value") setText(reading.text);
+        }}
+      />
+      {problem !== undefined && (
+        <p id={reasonId} className="ui-row-reason model-cell-reason">
+          {problem}
+        </p>
+      )}
+    </>
   );
 }
 
