@@ -199,7 +199,7 @@ describe("a run's report", () => {
     // Nothing saved for the report yet: it is the Summary (M25.9), whose model in brief prints
     // the picture of each support and load.
     expect(params.sections).toEqual(presetSections("summary"));
-    expect(params.titleBlock.title).toBe("Bracket");
+    expect(params.titleBlock.title).toBe("My first project: Bracket");
     expect(params.unitSystem).toBe("metric-mm"); // the project's, units.json's default
     expect(params.geometry).toEqual({ name: "block.step", unit: "mm", sha256: null });
     // Nothing written for the report yet: the author's text is empty (M21.12).
@@ -581,12 +581,12 @@ describe("a run's report", () => {
     expect(download.headers.get("Content-Type")).toBe(
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     );
-    expect(download.headers.get("Content-Disposition")).toBe('attachment; filename="Bracket.docx"');
+    expect(download.headers.get("Content-Disposition")).toBe('attachment; filename="My first project Bracket.docx"');
     expect(new TextDecoder().decode(await download.arrayBuffer())).toBe("docx bytes");
     const pdf = await call("GET", `/api/runs/${runId}/report/pdf`, { cookie: alice });
     expect(pdf.status).toBe(200);
     expect(pdf.headers.get("Content-Type")).toBe("application/pdf");
-    expect(pdf.headers.get("Content-Disposition")).toBe('attachment; filename="Bracket.pdf"');
+    expect(pdf.headers.get("Content-Disposition")).toBe('attachment; filename="My first project Bracket.pdf"');
     expect(new TextDecoder().decode(await pdf.arrayBuffer())).toBe("%PDF bytes");
     expect((await call("GET", `/api/runs/${runId}/report/docx`, { cookie: bob })).status).toBe(404);
     expect((await call("GET", `/api/runs/${runId}/report/pdf`, { cookie: bob })).status).toBe(404);

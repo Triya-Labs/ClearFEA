@@ -156,7 +156,7 @@ class WorkerSoftware(BaseModel):
     )
     clearfea: Annotated[str, Field(max_length=100, min_length=1)]
     """
-    The worker package's version, with the source commit it was built from after a + when known, for example 0.0.0+d9d394b.
+    The worker package's version, with the source commit it was built from after a + when known, for example 0.11.0+d9d394b.
     """
     deck_format: Annotated[int, Field(alias="deckFormat", ge=1)]
     """

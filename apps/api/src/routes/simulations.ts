@@ -54,6 +54,7 @@ import {
   stopLimitSeconds,
   type ViewListResponse,
   defaultReportOptions,
+  defaultReportTitle,
   isUnitSystem,
   unitsTable,
   storedReportOptions,
@@ -980,7 +981,8 @@ export async function reportOptionsView(
   ]);
   const projectSystem = projectUnitSystem(project);
   if (saved === null) {
-    return { options: defaultReportOptions(simulation.name, projectSystem, names), saved: false, updatedAt: null };
+    const title = defaultReportTitle(project?.name ?? "", simulation.name);
+    return { options: defaultReportOptions(title, projectSystem, names), saved: false, updatedAt: null };
   }
   const known = new Set(views.map((v) => v.id));
   const stored = saved.options.unitSystem as string | undefined;

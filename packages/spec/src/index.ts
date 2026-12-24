@@ -186,6 +186,7 @@ export {
   automaticPlots,
   chosenInOrder,
   defaultReportOptions,
+  defaultReportTitle,
   emptyAuthorText,
   emptyRevision,
   FULL_RECORD_SECTIONS,

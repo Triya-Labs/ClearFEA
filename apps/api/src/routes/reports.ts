@@ -12,6 +12,7 @@
 import {
   authorTextOf,
   defaultReportOptions,
+  defaultReportTitle,
   printsItemFigures,
   isUnitSystem,
   LINE_LOCATIONS,
@@ -73,7 +74,7 @@ async function reportParams(db: D1Database, userId: string, run: Run, sent: Repo
   const project = await getProject(db, userId, simulation.projectId);
   if (project === null) return null;
   const projectSystem = projectUnitSystem(project);
-  const options = saved?.options ?? defaultReportOptions(simulation.name, projectSystem, await titleBlockNames(db, userId));
+  const options = saved?.options ?? defaultReportOptions(defaultReportTitle(project.name, simulation.name), projectSystem, await titleBlockNames(db, userId));
   const preparation = await meshPreparation(db, userId, run.spec.geometryId, mesh?.preparationId ?? null);
   const printed = new Set(options.sections);
   const lineIds = new Set((sent ?? []).map((l) => l.id));

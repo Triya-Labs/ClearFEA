@@ -90,7 +90,7 @@
       "required": ["clearfea", "deckFormat", "calculix", "gmsh"],
       "properties": {
         "clearfea": {
-          "description": "The worker package's version, with the source commit it was built from after a + when known, for example 0.0.0+d9d394b.",
+          "description": "The worker package's version, with the source commit it was built from after a + when known, for example 0.11.0+d9d394b.",
           "type": "string",
           "minLength": 1,
           "maxLength": 100

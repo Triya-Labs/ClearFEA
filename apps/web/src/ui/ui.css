@@ -1054,7 +1054,7 @@
   align-items: center;
 }
 
-.ui-table-stacked tr > :first-child {
+.ui-table.ui-table-stacked tr > :first-child {
   grid-column: 1 / -1;
   height: auto;
   min-height: 20px;
