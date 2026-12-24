@@ -34,7 +34,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 
 ### Changed
 
-- The Report panel names the run the report is made from, says when the setup has changed since that run, and shows the step it is at and the two download links right under Make the report.
+- The Report panel names the run the report is made from, says when the setup has changed since that run, and shows the step it is at and the two download links at its top, where they are seen.
 - A report is titled by its project and its simulation until another title is entered.
 - The estimate before a mesh is made gives the meshing time, and a mesh so fine that even the low end of its range needs more memory than the machine that makes meshes has is refused before it starts, with the count, the memory it needs and what to change. The words under a panel's rows, such as a refused Generate's, no longer lie over its last rows.
 - A run is accepted or refused by the degrees of freedom of its model and what they need with the selected solver and analysis, no longer by its element count. A steady-state thermal model, with one unknown at each node, may have more than twice the elements it could, and a refusal and the lane's ? mark state the size a model like yours may have.

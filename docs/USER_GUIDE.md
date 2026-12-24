@@ -1209,7 +1209,7 @@ Without a selection the report draws the main results of the run: von Mises stre
 
 ### Word and PDF
 
-**Make the report**, or **Generate** on the Report tab, draws the figures and makes both files. The panel shows the step it is at, and then the two download links under the button.
+**Make the report**, or **Generate** on the Report tab, draws the figures and makes both files. The top of the panel shows the step it is at, and then the two download links.
 
 ![The finished report with its download links](images/guide/report-download.jpg)
 
