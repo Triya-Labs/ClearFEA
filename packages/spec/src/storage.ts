@@ -75,9 +75,10 @@ export function rawOutputGoingSoon(runs: readonly StorageRun[], days: number, no
     .sort((a, b) => Date.parse(a.keptUntil) - Date.parse(b.keptUntil) || (a.id < b.id ? -1 : 1));
 }
 
-/** The day a run's raw output is kept until, as the Usage page writes it (UTC). */
+/** The day a run's raw output is kept until, in the reader's own time zone, as the run's panel and
+ * the Usage page write it (M22.33, ADR-417). */
 export function keptUntilDay(keptUntil: string): string {
-  return `${keptUntil.slice(0, 10)} UTC`;
+  return new Date(keptUntil).toLocaleDateString(undefined, { dateStyle: "medium" });
 }
 
 /**

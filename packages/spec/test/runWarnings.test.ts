@@ -10,6 +10,7 @@ import {
   type HeldCheck,
   heldFaceChecks,
   type MeshQuality,
+  rigidBodyModes,
   rigidModesWords,
   runChecks,
   type SimulationSpec,
@@ -643,5 +644,19 @@ describe("the words of a modal run's rigid-body modes (SPEC 2.2.2, 11.1; M21.8)"
 
   it("say no verdict", () => {
     for (const { text } of rigidWords) expect(text).not.toMatch(/\b(pass|passes|passed|fail|fails|failed|compliant|safe|unsafe|ok|good|bad|acceptable|correct|wrong)\b/i);
+  });
+
+  it("counts the modes to pass over before the first that deforms the part (M22.33, ADR-417)", () => {
+    const frequencies = [-0.009, 0, 0.001, 0.002, 0.004, 0.007, 14630, 15210];
+    expect(rigidBodyModes({ frequencies, rigidModes: { expected: 6, found: 6 } })).toBe(6);
+    // What the run found counts, not what the supports leave.
+    expect(rigidBodyModes({ frequencies, rigidModes: { expected: 6, found: 5 } })).toBe(5);
+    expect(rigidBodyModes({ frequencies: [64.8, 129.5], rigidModes: { expected: 0, found: 0 } })).toBe(0);
+    // Not known: no mode above them solved, a run from before they were counted, no modal result.
+    expect(rigidBodyModes({ frequencies: frequencies.slice(0, 6), rigidModes: { expected: 6 } })).toBe(0);
+    expect(rigidBodyModes({ frequencies: frequencies.slice(0, 6), rigidModes: { expected: 6, found: 6 } })).toBe(0);
+    expect(rigidBodyModes({ frequencies })).toBe(0);
+    expect(rigidBodyModes({})).toBe(0);
+    expect(rigidBodyModes(null)).toBe(0);
   });
 });

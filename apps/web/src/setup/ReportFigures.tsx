@@ -35,6 +35,7 @@ import { reportLines } from "../report/lines";
 import { resultUnits } from "./displayUnits";
 import { runName } from "./RunsPanel";
 import { Button, Notice, PropertyRow, ReadRow, RowText } from "../ui";
+import { localTime } from "../units/time";
 import { Loading } from "../ui/Loading";
 
 type Stored = { kind: "loading" } | { kind: "failed"; problem: string } | { kind: "ok"; figures: ReportFigure[] };
@@ -69,9 +70,6 @@ function unsolvedWords(run: RunView): string {
   return `${name} ended without results, and a report is made of a solved run. Open one from Runs in the tree, or run the simulation again.`;
 }
 
-/** A time in the reader's own zone and form: the run's and its report's stand one over the other. */
-const localTime = (timestamp: string) => new Date(timestamp).toLocaleString();
-
 /** Whether the person is typing, when a scroll would take the field from under them. */
 const typing = () => document.activeElement?.matches("input:not([type=checkbox]), textarea, select") === true;
 
@@ -84,6 +82,9 @@ export type ReportMaking = {
   report: ReactNode;
   /** Make the report, the panel's main button. */
   make: ReactNode;
+  /** Makes the report from the options as they are saved when it is called; null while no report can
+   * be made. */
+  start: (() => void) | null;
 };
 
 export function useReportMaking({
@@ -200,6 +201,7 @@ export function useReportMaking({
           Make the report
         </Button>
       ),
+      start: null,
     };
   }
   const saved = options;
@@ -468,5 +470,6 @@ export function useReportMaking({
         Make the report
       </Button>
     ),
+    start: busy || planned === null ? null : () => void make(),
   };
 }

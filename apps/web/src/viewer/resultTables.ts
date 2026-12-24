@@ -9,6 +9,7 @@
 import type { SolveResult } from "@clearfea/spec";
 import { fromSi } from "../units/convert";
 import { type Quantity, QUANTITIES } from "./resultFields";
+import { placeWithoutRoundOff } from "./roundOff";
 
 /** Byte order mark, so spreadsheet programs read the units (µε, N·m) as UTF-8. */
 const BOM = "﻿";
@@ -109,16 +110,32 @@ export function bodyRows(result: SolveResult, nameOf: (body: number) => string):
   }));
 }
 
-/** A coordinate of a centre of gravity smaller than this share of the body's size (the cube root
- * of its volume) is round-off: CalculiX's sums of terms of both signs leave about 1e-16 m where a
- * body is symmetric about a plane. */
-export const CENTRE_ROUND_OFF = 1e-9;
-
-/** A centre of gravity as the table shows it, round-off shown as 0. The CSV keeps the solver's
- * values as stored. */
+/** A centre of gravity as the table shows it: a coordinate under a millionth of the body's size
+ * (the cube root of its volume) is round-off, which sums of terms of both signs leave where a body
+ * is symmetric about a plane, and is shown as 0 (roundOff.ts; M22.33, ADR-417, before a
+ * thousand-millionth). The CSV keeps the solver's values as stored. */
 export function centreShown(centre: readonly number[], volume: number): number[] {
-  const floor = CENTRE_ROUND_OFF * Math.cbrt(Math.abs(volume));
-  return centre.map((c) => (Math.abs(c) < floor ? 0 : c));
+  return placeWithoutRoundOff(centre, Math.cbrt(Math.abs(volume)));
+}
+
+/** The size of the model a run's places are in, for what is round-off in them (roundOff.ts): the
+ * farthest coordinate of any place its summary holds, or the size of its largest body where that is
+ * more. The summary holds no box of the model. */
+export function placeScale(result: SolveResult): number {
+  const ends = [
+    ...(result.extremes ?? []).flatMap((row) => [row.min, row.max]),
+    result.vonMises?.min,
+    result.vonMises?.max,
+    result.displacement?.max,
+    result.safetyFactor?.min,
+    result.temperature?.min,
+    result.temperature?.max,
+    result.heatFlux?.max,
+    result.integrationPoints?.vonMises,
+  ];
+  const coordinates = ends.flatMap((end) => end?.position ?? []).map(Math.abs);
+  const sizes = (result.bodies ?? []).map((b) => Math.cbrt(Math.abs(b.volume)));
+  return Math.max(0, ...coordinates, ...sizes);
 }
 
 /** The whole model's volume, and its mass and centre of gravity (the bodies' centres weighted by

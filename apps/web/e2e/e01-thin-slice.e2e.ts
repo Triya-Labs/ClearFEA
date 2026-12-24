@@ -352,7 +352,8 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     const max = page.locator(".viewer-marker-max");
     const min = page.locator(".viewer-marker-min");
     await expect(max).toHaveText(/^Max [\d.e+-]+ MPa$/);
-    await expect(min).toHaveText(/^Min [\d.e+-]+ MPa$/);
+    // "Surface min" where a node inside the block has a smaller stress than its surface (M22.33).
+    await expect(min).toHaveText(/^(Min|Surface min) [\d.e+-]+ MPa$/);
     // Probe is a tool, off when a run is opened (M25.1, ADR-348 item 3): nothing asks for a
     // click until it is pressed.
     const probes = page.getByRole("region", { name: "Probes", exact: true });
@@ -413,7 +414,7 @@ test("E-01: from a STEP file to a stress contour in the browser", async ({ page 
     await expect(cut).toContainText(/Cuts [\d,]+ elements\./, { timeout: 60_000 });
     const legend = page.getByRole("region", { name: "Legend", exact: true });
     await expect(legend.getByRole("listitem")).toHaveCount(9);
-    await expect(page.locator(".viewer-marker-max")).toHaveText(/^Max [\d.e+-]+ MPa$/);
+    await expect(page.locator(".viewer-marker-max")).toHaveText(/^(Max|Drawn max) [\d.e+-]+ MPa$/);
     await page.screenshot({ path: `${OUT}/e01-cut.png` });
     await cut.getByLabel("y", { exact: true }).check();
     await expect(cut).toContainText("y = 10 mm");

@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ROUND_OFF_SHARE, rangeScale, withoutRoundOff } from "../src/viewer/roundOff";
+import { placeWithoutRoundOff, ROUND_OFF_SHARE, rangeScale, withoutRoundOff } from "../src/viewer/roundOff";
 
 describe("round-off as it is shown", () => {
   it("shows a value under a millionth of its scale as 0, and any other as it is", () => {
@@ -23,6 +23,14 @@ describe("round-off as it is shown", () => {
   it("takes a range's scale from its larger end, whatever the sign", () => {
     expect(rangeScale({ min: -5, max: 2 })).toBe(5);
     expect(rangeScale({ min: 0, max: 2 })).toBe(2);
+  });
+
+  it("shows a coordinate that should be 0 as 0, against the model's size (M22.33)", () => {
+    // The largest stress of a bar 200 mm long, on its axis: the mesher left 4.4e-17 m of y.
+    expect(placeWithoutRoundOff([0.1, 4.4e-17, -2e-17], 0.2)).toEqual([0.1, 0, 0]);
+    // A micrometre is a place, on a model of up to a metre.
+    expect(placeWithoutRoundOff([1.1e-6, 0, 1], 1)).toEqual([1.1e-6, 0, 1]);
+    expect(placeWithoutRoundOff([4.4e-17, 0, 0], undefined)).toEqual([4.4e-17, 0, 0]);
   });
 
   it("is the report's own rule (ADR-079)", () => {

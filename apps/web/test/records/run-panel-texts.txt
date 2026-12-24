@@ -142,7 +142,7 @@
 = A read-only link shows this run's results to anyone who has it, without signing in. They cannot change anything or see the rest of your account.
 = Make a read-only link
 = Raw solver output
-= Kept until 2026-10-29 UTC, then removed unless the run is pinned. Everything else of the run is kept.
+= Kept until Oct 29, 2026, then removed unless the run is pinned. Everything else of the run is kept.
 = ·
 = Download results.frd
 = Download results.dat
@@ -150,9 +150,9 @@
 = Pin to keep
 = Run record
 = Started
-= 2026-10-15 12:00:00 UTC
+= Oct 15, 2026, 12:00:00 PM UTC
 = Finished
-= 2026-10-15 12:01:00 UTC
+= Oct 15, 2026, 12:01:00 PM UTC
 = Mesh
 = 5 mm, quadratic tetrahedra (10 nodes); 4,102 elements, 7,108 nodes
 = Solver
@@ -272,7 +272,7 @@
 = A read-only link shows this run's results to anyone who has it, without signing in. They cannot change anything or see the rest of your account.
 = Make a read-only link
 = Raw solver output
-= Kept until 2026-10-29 UTC, then removed unless the run is pinned. Everything else of the run is kept.
+= Kept until Oct 29, 2026, then removed unless the run is pinned. Everything else of the run is kept.
 = ·
 = Download results.frd
 = Download results.dat
@@ -280,9 +280,9 @@
 = Pin to keep
 = Run record
 = Started
-= 2026-10-15 12:00:00 UTC
+= Oct 15, 2026, 12:00:00 PM UTC
 = Finished
-= 2026-10-15 12:01:00 UTC
+= Oct 15, 2026, 12:01:00 PM UTC
 = Mesh
 = 5 mm, quadratic tetrahedra (10 nodes); 4,102 elements, 7,108 nodes
 = Solver
@@ -513,7 +513,7 @@
 = A read-only link shows this run's results to anyone who has it, without signing in. They cannot change anything or see the rest of your account.
 = Make a read-only link
 = Raw solver output
-= Kept until 2026-10-29 UTC, then removed unless the run is pinned. Everything else of the run is kept.
+= Kept until Oct 29, 2026, then removed unless the run is pinned. Everything else of the run is kept.
 = ·
 = Download results.frd
 = Download results.dat
@@ -521,9 +521,9 @@
 = Pin to keep
 = Run record
 = Started
-= 2026-10-15 12:00:00 UTC
+= Oct 15, 2026, 12:00:00 PM UTC
 = Finished
-= 2026-10-15 12:01:00 UTC
+= Oct 15, 2026, 12:01:00 PM UTC
 = Mesh
 = 5 mm, quadratic tetrahedra (10 nodes); 4,102 elements, 7,108 nodes
 = Solver
@@ -617,7 +617,7 @@
 = A read-only link shows this run's results to anyone who has it, without signing in. They cannot change anything or see the rest of your account.
 = Make a read-only link
 = Raw solver output
-= Kept until 2026-10-29 UTC, then removed unless the run is pinned. Everything else of the run is kept.
+= Kept until Oct 29, 2026, then removed unless the run is pinned. Everything else of the run is kept.
 = ·
 = Download results.frd
 = Download results.dat
@@ -625,9 +625,9 @@
 = Pin to keep
 = Run record
 = Started
-= 2026-10-15 12:00:00 UTC
+= Oct 15, 2026, 12:00:00 PM UTC
 = Finished
-= 2026-10-15 12:01:00 UTC
+= Oct 15, 2026, 12:01:00 PM UTC
 = Mesh
 = 5 mm, quadratic tetrahedra (10 nodes); 4,102 elements, 7,108 nodes
 = Solver
@@ -819,7 +819,7 @@
 = A read-only link shows this run's results to anyone who has it, without signing in. They cannot change anything or see the rest of your account.
 = Make a read-only link
 = Raw solver output
-= Kept until 2026-10-29 UTC, then removed unless the run is pinned. Everything else of the run is kept.
+= Kept until Oct 29, 2026, then removed unless the run is pinned. Everything else of the run is kept.
 = ·
 = Download results.frd
 = Download results.dat
@@ -827,9 +827,9 @@
 = Pin to keep
 = Run record
 = Started
-= 2026-10-15 12:00:00 UTC
+= Oct 15, 2026, 12:00:00 PM UTC
 = Finished
-= 2026-10-15 12:01:00 UTC
+= Oct 15, 2026, 12:01:00 PM UTC
 = Mesh
 = 5 mm, quadratic tetrahedra (10 nodes); 4,102 elements, 7,108 nodes
 = Solver
@@ -1018,7 +1018,7 @@
 = A read-only link shows this run's results to anyone who has it, without signing in. They cannot change anything or see the rest of your account.
 = Make a read-only link
 = Raw solver output
-= Kept until 2026-10-29 UTC, then removed unless the run is pinned. Everything else of the run is kept.
+= Kept until Oct 29, 2026, then removed unless the run is pinned. Everything else of the run is kept.
 = ·
 = Download results.frd
 = Download results.dat
@@ -1026,9 +1026,9 @@
 = Pin to keep
 = Run record
 = Started
-= 2026-10-15 12:00:00 UTC
+= Oct 15, 2026, 12:00:00 PM UTC
 = Finished
-= 2026-10-15 12:01:00 UTC
+= Oct 15, 2026, 12:01:00 PM UTC
 = Mesh
 = 5 mm, quadratic tetrahedra (10 nodes); 4,102 elements, 7,108 nodes
 = Solver

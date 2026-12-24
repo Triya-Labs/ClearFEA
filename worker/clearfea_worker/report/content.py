@@ -20,6 +20,7 @@ from ..deck.coordinates import system_axes
 from ..deck.elements import line_load_hourglass
 from ..deck.loads.thermal import by_formula
 from ..prep.sizing import fineness_maximum
+from ..results.safety import CAP
 from ..results.summary import POINT_DIFFERENCE_LIMIT, SPREAD_LIMIT
 from ..spec.geometry_schema import Topology
 from ..spec.report_schema import (
@@ -192,7 +193,8 @@ class ReportDocument:
         return out
 
 
-#: How many of a modal run's first natural frequencies the key results show.
+#: How many of a modal run's natural frequencies the key results show: the first after its
+#: rigid-body modes (M22.33, ADR-417).
 KEY_MODES = 3
 
 #: How many distinct solver warnings the report lists; the rest are counted.
@@ -297,8 +299,25 @@ class _Builder:
         entered = ", ".join(f"{format_number(v.value)} {v.unit}" for v in typed)
         return f"{text} (entered as {entered})"
 
+    def place(self, position: list[float]) -> str:
+        """A place in the model: a coordinate under a millionth of the model's size, 4e-14 mm where
+        it should be 0, is round-off of the mesher or of a sum and prints as 0 (M22.33, ADR-417).
+        Without a box of the model, of the place's own largest coordinate."""
+        box = None if self.topology is None else self.topology.bbox
+        size = (
+            max(abs(x) for x in position)
+            if box is None
+            else max(box[axis + 3] - box[axis] for axis in range(3))
+        )
+        return self.units.vector_text([_denoised(x, size) for x in position], "length")
+
     def where(self, value: NodeValue) -> str:
-        return f"node {value.node + 1} at {self.units.vector_text(value.position, 'length')}"
+        return f"node {value.node + 1} at {self.place(value.position)}"
+
+    def factor(self, value: float) -> str:
+        """A safety factor: "15 or more" at the cap the run's field is kept to (ADR-054), which
+        stands for every factor above it (M22.33, ADR-417)."""
+        return f"{format_number(CAP)} or more" if value >= CAP else self.number(value, "ratio")
 
     def faces(self, tags: list[int]) -> str:
         """Which faces an item uses, and on which bodies: "2 faces (tags 3, 7) of Block"."""
@@ -328,11 +347,16 @@ class _Builder:
         extremes, the reactions and balance, or the natural frequencies. Numbers only."""
         if self.spec.analysis == "modal":
             frequencies = self.result.frequencies or []
+            # The first modes that deform the part: a free body's six rigid-body modes come before
+            # them, at or near zero, and are counted (M22.33, ADR-417).
+            rigid = rigid_body_modes(self.result)
             tiles = [
                 self.tile(f"Mode {i + 1}", hz, "frequency", "natural frequency")
-                for i, hz in enumerate(frequencies[:KEY_MODES])
+                for i, hz in enumerate(frequencies[: rigid + KEY_MODES])
+                if i >= rigid
             ]
-            tiles.append(Tile("Modes found", str(len(frequencies))))
+            note = "" if rigid == 0 else f"{rigid} rigid-body, at or near zero"
+            tiles.append(Tile("Modes found", str(len(frequencies)), "", note))
             return [Tiles(tiles)]
         blocks: list[Block] = []
         for label, r in self.result_sets():
@@ -349,11 +373,8 @@ class _Builder:
             if r.displacement is not None:
                 tiles.append(self.tile("Displacement, largest", r.displacement.max.value, "length"))
             if r.safety_factor is not None:
-                tiles.append(
-                    self.tile(
-                        "Safety factor, lowest", r.safety_factor.min.value, "ratio", "against yield"
-                    )
-                )
+                lowest = self.factor(r.safety_factor.min.value)
+                tiles.append(Tile("Safety factor, lowest", lowest, "", "against yield"))
             if r.temperature is not None:
                 tiles.append(
                     self.tile("Temperature, highest", r.temperature.max.value, "temperature")
@@ -1515,12 +1536,16 @@ class _Builder:
         combination's (M21.4)."""
         if self.spec.analysis == "modal":
             frequencies = r.frequencies or []
+            rigid = rigid_body_modes(r)
             return [
                 Table(
                     "Natural frequencies",
                     ["Mode", self.head("Frequency", "frequency")],
                     [
-                        [str(i + 1), self.number(hz, "frequency")]
+                        [
+                            f"{i + 1}, rigid body" if i < rigid else str(i + 1),
+                            self.number(hz, "frequency"),
+                        ]
                         for i, hz in enumerate(frequencies)
                     ],
                 ),
@@ -1538,13 +1563,17 @@ class _Builder:
         rows: list[list[str]] = []
         round_off = False
 
+        def cell(value: float, kind: str) -> str:
+            # The one ratio here is the safety factor.
+            return self.factor(value) if kind == "ratio" else self.si(value, kind)
+
         def add(label: str, kind: str, low: NodeValue | None, high: NodeValue | None) -> None:
             rows.append(
                 [
                     label,
-                    "" if low is None else self.si(low.value, kind),
+                    "" if low is None else cell(low.value, kind),
                     "" if low is None else self.where(low),
-                    "" if high is None else self.si(high.value, kind),
+                    "" if high is None else cell(high.value, kind),
                     "" if high is None else self.where(high),
                 ]
             )
@@ -1606,6 +1635,11 @@ class _Builder:
                     "The safety factor is each material's yield strength over the von Mises stress "
                     "at each node. It is a number computed from the model, not an assessment of "
                     "the part."
+                    + (
+                        ""
+                        if r.safety_factor.min.value < CAP
+                        else f" Factors above {format_number(CAP)} are not told apart."
+                    )
                 )
             )
         return blocks + self.integration_points(r)
@@ -1625,7 +1659,7 @@ class _Builder:
                     self.si(value.value, "pressure"),
                     f"element {value.element + 1}, point {value.point}",
                     body,
-                    self.units.vector_text(value.position, "length"),
+                    self.place(value.position),
                 ]
 
             difference = points.difference
@@ -1797,11 +1831,11 @@ class _Builder:
             ["Method", method],
             [
                 "Start (x = 0)",
-                NOT_ENTERED if line.start is None else self.units.vector_text(line.start, "length"),
+                NOT_ENTERED if line.start is None else self.place(line.start),
             ],
             [
                 "End (x = t)",
-                NOT_ENTERED if line.end is None else self.units.vector_text(line.end, "length"),
+                NOT_ENTERED if line.end is None else self.place(line.end),
             ],
             ["Points along the line", str(line.samples)],
             ["Frame", frame],
@@ -2153,6 +2187,15 @@ def combination_words(terms: list, cases: dict[str, str]) -> str:
         sign = ("−" if k == 0 else " − ") if term.factor < 0 else ("" if k == 0 else " + ")
         out += f"{sign}{size} × {name}"
     return out or "No load case"
+
+
+def rigid_body_modes(result: SolveResult) -> int:
+    """How many of a modal run's modes are rigid-body modes, which come first (M22.33, ADR-417):
+    those the run found at or near zero (M21.8, ADR-310); 0 where it could not say. The browser's
+    figures and results follow the same rule (packages/spec/src/runWarnings.ts,
+    ``rigidBodyModes``)."""
+    found = None if result.rigid_modes is None else result.rigid_modes.found
+    return found if found is not None and found < len(result.frequencies or []) else 0
 
 
 def rigid_modes_words(expected: int, found: int | None) -> str:

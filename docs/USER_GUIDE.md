@@ -755,6 +755,8 @@ Natural frequencies and mode shapes of the bodies as the supports hold them, wit
 
 A body that no support holds has six rigid-body modes at or near zero frequency. The run compares the number of near-zero modes found with the number the supports leave free, and marks a difference in orange. More than expected indicates a body that nothing holds, bodies joined only along a line or at a point, or an elastic support too soft to hold the part. Mode shapes are scaled to a largest displacement of 1.
 
+The results of such a run open on the first mode after the rigid-body modes, mode 7 for a body without supports. The rigid-body modes are marked in the frequency table and can still be selected.
+
 ![A modal analysis: the frequency table and a mode shape](images/guide/mode-shape.jpg)
 
 ### Output requests
@@ -1083,7 +1085,7 @@ Every **Run** makes a new run from the setup and mesh at that moment. Earlier ru
 
 To delete a run, right-click it in the tree. Its results, solver files, report and share link are deleted and cannot be brought back. The other runs keep their numbers, and the solver time the run used stays counted. A run that is still solving is cancelled first.
 
-The panel of a finished run shows the largest von Mises stress and displacement, the smallest safety factor and the error estimate at the peak, each with its position; then the largest Tresca stress and equivalent strain, the reactions and the load balance. Everything else is in groups that unfold.
+The panel of a finished run shows the largest von Mises stress and displacement, the smallest safety factor and the error estimate at the peak, each with its position; then the largest Tresca stress and equivalent strain, the reactions and the load balance. Everything else is in groups that unfold. Times are given in your own time zone.
 
 ### Run record and solver files
 
@@ -1127,7 +1129,7 @@ The Display group sets the **Colours**, the number of **Bands** (3 to 16) and th
 ### Probe, min and max and statistics
 
 - **Probe** reads the value at the node nearest to a click. Each probe is numbered, marked on the model and listed with its value and position. Press **Probe** again, or Esc, to stop. **Clear probes** removes them all; a second click on a probed node, with the tool on, removes that probe.
-- **Min and max** marks the smallest and the largest value on the model.
+- **Min and max** marks the smallest and the largest value on the model. The label reads **Surface min** or **Surface max** where the whole part holds a smaller or larger value inside it, which the run's panel gives, and **Drawn min** or **Drawn max** with a cut plane or a hidden body. The legend's **?** mark then gives the range of the whole part.
 - **Statistics** gives the smallest and largest value with their positions and the mean, over what is drawn or over one face or body, with the integral over it.
 
 ![Probes at the hole, with the largest value marked](images/guide/probe.jpg)
@@ -1140,7 +1142,7 @@ The Display group sets the **Colours**, the number of **Bands** (3 to 16) and th
 
 ### Safety factor
 
-**Safety factor** draws the ratio of a limit to a stress at each node, up to a value of 15. The panel selects the theory (von Mises, Tresca, maximum principal stress or Mohr-Coulomb), the limit (yield strength, ultimate tensile strength or a value entered) and the form shown (safety factor, safety margin or stress ratio). Maximum principal stress and Mohr-Coulomb are theories for brittle materials and can be unsafe for ductile ones. For the tutorial the smallest safety factor against yield is 1.35, at the hole.
+**Safety factor** draws the ratio of a limit to a stress at each node, up to a value of 15. A higher factor is shown as **15 or more**, on the model and in the report. The panel selects the theory (von Mises, Tresca, maximum principal stress or Mohr-Coulomb), the limit (yield strength, ultimate tensile strength or a value entered) and the form shown (safety factor, safety margin or stress ratio). Maximum principal stress and Mohr-Coulomb are theories for brittle materials and can be unsafe for ductile ones. For the tutorial the smallest safety factor against yield is 1.35, at the hole.
 
 ![The safety factor against yield](images/guide/15-safety-factor.jpg)
 
@@ -1265,11 +1267,11 @@ Title, document number, revision, and the names under prepared, checked and appr
 
 ### Figures
 
-Without a selection the report draws the main results of the run: von Mises stress, displacement and safety factor; temperature and heat flux; or the first three mode shapes. Select [named views](#named-views) under **Result plots** to print them instead, in the order selected.
+Without a selection the report draws the main results of the run: von Mises stress, displacement and safety factor; temperature and heat flux; or the first three mode shapes after the rigid-body modes. Select [named views](#named-views) under **Result plots** to print them instead, in the order selected.
 
 ### Word and PDF
 
-**Make the report**, or **Generate** on the Report tab, draws the figures and makes both files. The top of the panel shows the step it is at, and then the two download links.
+**Open the report** at the foot of a run's panel, or **Report** in the model tree, opens the Report panel. **Make the report**, or **Generate** on the Report tab, draws the figures and makes both files. While a change in the panel is not saved, use **Save and make the report** at its top. The top of the panel shows the step it is at, and then the two download links.
 
 ![The finished report with its download links](images/guide/report-download.jpg)
 

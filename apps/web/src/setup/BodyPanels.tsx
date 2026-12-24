@@ -278,7 +278,7 @@ export function BodyPanel({
             {massText(spec, body, units)}
           </ReadRow>
           <ReadRow name="Centre of mass" figures>
-            {centre === undefined ? "Upload the STEP file again for it here, or open Mass properties" : units.point(centre)}
+            {centre === undefined ? "Upload the STEP file again for it here, or open Mass properties" : units.point(centre, Math.cbrt(body.volume))}
           </ReadRow>
           {box !== null && (
             <ReadRow name="Box" figures>

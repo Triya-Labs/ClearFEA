@@ -146,6 +146,17 @@ export function ReportPanel({
     lines,
     onSignedOut,
   });
+  // Asked to save the options and make the report of them (M22.33, ADR-417): the report is started
+  // in the render after the save, since its figures are planned from the options as saved. An option
+  // changed while they were being saved is not in it: nothing is started, and the button stays.
+  const [makeOnceSaved, setMakeOnceSaved] = useState(false);
+  const startReport = useRef(making.start);
+  startReport.current = making.start;
+  useEffect(() => {
+    if (!makeOnceSaved) return;
+    setMakeOnceSaved(false);
+    if (!unsaved) startReport.current?.();
+  }, [makeOnceSaved, unsaved]);
   const leaving = useRef({ unsaved, save: () => {} });
   leaving.current = { unsaved: unsaved && !discarded.current, save: () => saveNow.current() };
   useEffect(
@@ -211,23 +222,29 @@ export function ReportPanel({
     edit({ ...options, views: on ? [...rest, id] : rest });
   }
 
-  async function save() {
-    if (options === null) return;
+  /** Stores the options and the company name; whether both were stored. */
+  async function save(): Promise<boolean> {
+    if (options === null) return false;
     setSaving(true);
     const [optionsResult, brandingResult] = await Promise.all([
       saveReportOptions(simulationId, withoutEmptyCodes(options)),
       companyName === branding.companyName ? Promise.resolve(null) : saveCompanyName(companyName),
     ]);
     setSaving(false);
-    if (optionsResult.kind !== "ok") return setOutcome(failure(optionsResult, "The report options were not saved"));
+    if (optionsResult.kind !== "ok") {
+      setOutcome(failure(optionsResult, "The report options were not saved"));
+      return false;
+    }
     if (brandingResult !== null && brandingResult.kind !== "ok") {
-      return setOutcome(failure(brandingResult, "The company name was not saved"));
+      setOutcome(failure(brandingResult, "The company name was not saved"));
+      return false;
     }
     const nextBranding = brandingResult === null ? branding : brandingResult.value;
     setLoaded({ kind: "ok", options: optionsResult.value.options, branding: nextBranding });
     setOptions(optionsResult.value.options);
     setCompanyName(nextBranding.companyName);
     setOutcome({ kind: "ok", message: "Report options saved." });
+    return true;
   }
   saveNow.current = () => void save();
 
@@ -274,7 +291,22 @@ export function ReportPanel({
     >
       <Notes status={status} />
       <div ref={place} className="report-place">
-        <Group title="Word and PDF report">{making.report}</Group>
+        <Group title="Word and PDF report">
+          {making.report}
+          {/* While options are not saved, the settings panel's Save and Discard cover this panel's foot
+              and the button that makes the report with it (M22.33, ADR-417). */}
+          {changed && making.start !== null && (
+            <div className="report-actions">
+              <Button
+                kind="main"
+                disabled={saving}
+                onClick={() => void save().then((stored) => stored && setMakeOnceSaved(true))}
+              >
+                Save and make the report
+              </Button>
+            </div>
+          )}
+        </Group>
       </div>
       <Group title="Contents">
         <SelectField

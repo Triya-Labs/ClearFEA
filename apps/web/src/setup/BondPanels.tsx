@@ -360,7 +360,12 @@ function RedetectGroup({
   const unit = useSystemUnit("length");
   const units = useSizeUnits();
   const start = tolerance ?? 0.0001;
-  const [asked, setAsked] = useState<Quantity | null>(() => lengthQuantity(start, unit));
+  // The tolerance found with is worked out from the model's size: offered to four figures, as a
+  // person would type one, not as 0.0866051384 mm (M22.33, ADR-417).
+  const [asked, setAsked] = useState<Quantity | null>(() => {
+    const found = lengthQuantity(start, unit);
+    return { ...found, value: Number(found.value.toPrecision(4)) };
+  });
   const metres = advanced ? (asked === null ? null : toSi(asked.value, asked.unit, "length")) : start;
   const problem = toleranceProblem(metres, topology, units.length);
   const quantity = advanced ? asked : lengthQuantity(start, unit);
