@@ -86,9 +86,10 @@ export function stepCard(step: FirstRunStep, run: TourRun): StepCard {
       };
     case "run":
       return {
-        title: "Press Run",
-        text: "The panel on the right gives the run's estimate. Press Run there to solve the plate on the server; the tour waits for it. The panel may list a few elements outside the mesh's warning limits: they do not stop the run.",
-        waiting: run === "none" ? "Press Run on the right to go on." : null,
+        // The copy holds the example's run, so the Solver panel's button reads "Run again" (M22.24).
+        title: "Press Run again",
+        text: "Your copy already holds the example's run. The panel on the right gives the estimate of another: press Run again there to solve the plate on the server yourself; the tour waits for it. The panel may list a few elements outside the mesh's warning limits: they do not stop the run.",
+        waiting: run === "none" ? "Press Run again on the right to go on." : null,
       };
     case "result":
       return run === "succeeded"

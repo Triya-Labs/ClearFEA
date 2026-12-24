@@ -85,6 +85,7 @@ describe("the help menu in Simple and Advanced modes", () => {
     analysis: "linear_static",
     multiBody: false,
     hasResults: false,
+    geometryShown: true,
     onOpen: nothing,
     onAddMaterial: nothing,
     onAddSupport: nothing,

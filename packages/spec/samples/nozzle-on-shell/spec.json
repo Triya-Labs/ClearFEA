@@ -10,7 +10,8 @@
       "model": "isotropic_elastic",
       "youngsModulus": { "value": 200, "unit": "GPa" },
       "poissonsRatio": 0.3,
-      "density": { "value": 7850, "unit": "kg/m³" }
+      "density": { "value": 7850, "unit": "kg/m³" },
+      "yieldStrength": { "value": 350, "unit": "MPa" }
     }
   ],
   "supports": [{ "id": "held-end", "type": "fixed", "name": "Fixed end", "faces": ["held-end"] }],

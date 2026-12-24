@@ -104,6 +104,10 @@ def test_each_example_names_its_faces_on_its_own_step_file(
     )
     SimulationSpec.model_validate(spec)
     assert len(set(tags.values())) == len(tags)
+    # A bond is named by its two faces' tags, since the two lie on each other and share a box: the
+    # setup has reviewed every bond the import finds, and names no other (M22.24).
+    found = [(bond["faces"], "accepted") for bond in topology["bonds"] or []]
+    assert [(bond["faces"], bond["status"]) for bond in spec.get("bonds", [])] == found
 
 
 def test_the_tutorial_examples_checks_follow_from_its_hand_checks() -> None:
@@ -144,11 +148,18 @@ def hand_checks() -> dict[str, dict[str, float]]:
     a, b, t_in, t_out, alpha = 0.050, 0.070, 150.0, 50.0, 12e-6
     lab = log(b / a)
     k = alpha * e_steel * (t_in - t_out) / (2 * (1 - nu_steel) * lab)
-    # Saddle vessel: a quarter of the water and the steel; saddle as box less the seat.
+    # Saddle vessel: a quarter of the water and the steel; saddle as box less the seat, less its two
+    # upright corners' rounding, and the fillet round it. Both are the area between a square corner
+    # and its arc, (1 - pi / 4) r^2, taken at that area's centroid, a share `centroid` of r off.
     g, edge, r_seat = 9.81, math.radians(60), 0.208
     width, top = r_seat * math.sin(edge), -r_seat * math.cos(edge)
     seat = (width * sqrt(r_seat**2 - width**2) + r_seat**2 * math.asin(width / r_seat)) / 2
     saddle = 0.060 * (width * (top + 0.260) - (seat + top * width))
+    corner, fillet, spandrel, centroid = 0.020, 0.008, 1 - pi / 4, (10 - 3 * pi) / (12 - 3 * pi)
+    rounded = 0.260 - sqrt(r_seat**2 - (width - centroid * corner) ** 2)
+    saddle -= 2 * spandrel * corner**2 * rounded
+    around = (r_seat + centroid * fillet) * math.asin((width - corner) / r_seat)
+    saddle += 2 * spandrel * fillet**2 * around
     steel = pi / 2 * (0.208**2 - 0.200**2) * 0.400 + pi / 2 * 0.208**2 * 0.016 + saddle
     water = pi * 0.200**2 * 0.200
     # Cantilever: Euler-Bernoulli, first and second roots.
@@ -244,7 +255,8 @@ def test_the_hand_checks_use_the_values_the_setups_give() -> None:
     pipe = loads["flanged-pipe"]
     assert pipe["hot"]["temperature"] == {"value": 150, "unit": "°C"}
     assert pipe["cool"]["temperature"] == {"value": 50, "unit": "°C"}
-    assert loads["lifting-lug"]["pin"]["y"] == {"value": 40, "unit": "kN"}
+    pin = loads["lifting-lug"]["pin"]
+    assert (pin["type"], pin["y"]) == ("bearing", {"value": 40, "unit": "kN"})
     water = loads["saddle-vessel"]["water"]
     assert water["fluidDensity"] == {"value": 1000, "unit": "kg/m³"}
     assert water["freeSurface"]["y"] == {"value": 200, "unit": "mm"}
@@ -256,6 +268,14 @@ def test_the_hand_checks_use_the_values_the_setups_give() -> None:
     assert loads["bonded-assembly"]["press"]["y"] == {"value": -18, "unit": "kN"}
     assert loads["rotating-disc"]["spin"]["angularVelocity"] == {"value": 10000, "unit": "rpm"}
     assert specs["cantilever-frequencies"]["modes"] == 6
+
+
+def test_every_structural_example_can_state_a_safety_factor() -> None:
+    """A material without a yield strength leaves a run's safety factor empty (M22.24)."""
+    for d in read_manifest():
+        if d.case.spec["analysis"] in ("linear_static", "thermal_stress"):
+            for material in d.case.spec["materials"]:
+                assert "yieldStrength" in material, f"{d.id}: {material['name']}"
 
 
 def copy_samples(tmp_path: Path) -> Path:

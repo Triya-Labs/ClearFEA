@@ -241,6 +241,9 @@ export function workspaceMarks(
   );
   for (const [item, status] of statuses) {
     if (unused.has(item)) continue;
+    // Without a simulation the tree has no Solver, whose mark the workbench still works out: with
+    // nothing to stop a run there is nothing to run either (M22.24).
+    if (spec === null && item === "control") continue;
     // The report is made from a run with results, and waits for one.
     const place = placeOf(item, spec, true);
     if (place !== null) found[place.workspace].push(status);
