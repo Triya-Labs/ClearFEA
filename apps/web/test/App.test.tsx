@@ -1478,9 +1478,9 @@ describe("Usage page (M18.4)", () => {
       .slice(1)
       .map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent));
     expect(rows).toEqual([
-      ["2026-10-17 07:00:00", "Run of “Static, \"fine\"” (cancelled)", "Standard", "0 s", "cancelled before the solver started"],
-      ["2026-10-17 06:00:00", "Run of “Static structural” (done)", "Quick", "3 s", ""],
-      ["2026-10-17 05:59:00", "Mesh of bracket.step (failed)", "Light", "0 s", "a fault in ClearFEA stopped it"],
+      ["Oct 17, 2026, 7:00 AM", "Run of “Static, \"fine\"” (cancelled)", "Standard", "0 s", "cancelled before the solver started"],
+      ["Oct 17, 2026, 6:00 AM", "Run of “Static structural” (done)", "Quick", "3 s", ""],
+      ["Oct 17, 2026, 5:59 AM", "Mesh of bracket.step (failed)", "Light", "0 s", "a fault in ClearFEA stopped it"],
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
     expect(saved).toHaveLength(1);
@@ -1501,14 +1501,14 @@ describe("Usage page (M18.4)", () => {
     expect(kinds[0]).toEqual(["Geometry (STEP files, topology, display meshes)", "3", "2 KiB"]);
     expect(kinds[3]).toEqual(["Raw solver output (.frd, .dat)", "2", "6 GiB"]);
     const raw = within(screen.getByRole("table", { name: "Raw solver output" })).getAllByRole("row")[1];
-    expect(raw?.textContent).toContain("Until 2026-11-16");
+    expect(raw?.textContent).toContain("Until Nov 16, 2026");
     // Over the limit (M23.5): what is refused and how to free space; and the run whose raw output
     // the sweep removes next (its date long past here, so within any notice), marked in the list.
     expect(screen.getByTestId("storage-over-limit").textContent).toBe(
       "Over the storage limit by 1 GiB: new uploads and runs are refused until you free space. Move projects you no longer need to the trash: what is in the trash does not count, and it is removed for good at the end of its time there.",
     );
     expect(screen.getByTestId("storage-raw-going").textContent).toBe(
-      "The raw solver output (.frd, .dat) of 1 run is removed after 2026-11-16 UTC, unless you pin the run. Everything else of a run is kept.",
+      "The raw solver output (.frd, .dat) of 1 run is removed after Nov 16, 2026, unless you pin the run. Everything else of a run is kept.",
     );
     expect(raw?.textContent).toContain("removed soon");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));

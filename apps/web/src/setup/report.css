@@ -12,6 +12,10 @@
 }
 
 /* A line the panel says about its state, under a group's rows. */
+.report-actions {
+  padding: var(--ui-space-1) var(--ui-space-3) var(--ui-space-2);
+}
+
 .report-note,
 .report-made {
   margin: 0;

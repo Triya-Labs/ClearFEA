@@ -41,6 +41,25 @@ export function panelKeyAction(press: PanelPress, target: Element | null, root: 
   return null;
 }
 
+/**
+ * The model itself, its canvas and not the cards and tools that stand over it, and the tree's row of
+ * the item whose panel is open, on which Enter has nothing else to do.
+ */
+const OF_THE_ITEM = '.viewer-canvas canvas, .tree-row[aria-current="true"]';
+
+/**
+ * Whether a key pressed outside the panel saves its draft (M22.32, ADR-416): Enter while the keys
+ * are on the model or on nothing, which is where a click in the model leaves them, or on the open
+ * item's row of the tree. On a button, another row of the tree, a field or a menu Enter is theirs,
+ * and behind an open dialog it is nobody's. Esc is not among them: there it clears the selection
+ * (13.10), and a draft lost to that is lost for good.
+ */
+export function savesFromOutside(press: PanelPress, target: Element | null): boolean {
+  if (press.key !== "Enter" || press.ctrlKey || press.altKey || press.metaKey || press.shiftKey) return false;
+  if (target === null || !(target === target.ownerDocument.body || target.matches(OF_THE_ITEM))) return false;
+  return target.ownerDocument.querySelector('[aria-modal="true"]') === null;
+}
+
 /** The fields of a panel that show a problem: a value that is not stored until it is put right. */
 export function fieldsWithProblems(panel: Element): Element[] {
   return [...panel.querySelectorAll('[aria-invalid="true"]')];

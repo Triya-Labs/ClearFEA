@@ -4,16 +4,12 @@
 // of the link is stored, so an earlier link cannot be shown again, and making a new one stops it.
 
 import type { ShareLinkView } from "@clearfea/spec";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getShareLink, makeShareLink, revokeShareLink, shareUrl } from "../api/shareLinks";
 import { Button, Notice } from "../ui";
 import { useToast } from "../ui/Toasts";
 import { heldProps, useHeld } from "../session/held";
-
-/** An API timestamp as a fixed, unambiguous UTC time, as the run record shows it. */
-function utc(timestamp: string): string {
-  return `${timestamp.slice(0, 19).replace("T", " ")} UTC`;
-}
+import { localTime } from "../units/time";
 
 type State =
   | { kind: "loading" }
@@ -21,7 +17,16 @@ type State =
   | { kind: "active"; share: ShareLinkView; url: string | null }
   | { kind: "failed"; problem: string };
 
-export function ShareLink({ runId, onSignedOut }: { runId: string; onSignedOut: (problem: string) => void }) {
+export function ShareLink({
+  runId,
+  onSignedOut,
+  onRead,
+}: {
+  runId: string;
+  onSignedOut: (problem: string) => void;
+  /** Called when whether the run has a link has been read and the buttons that follow from it are drawn. */
+  onRead?: () => void;
+}) {
   // An account held to reading (M22.2): what writes here is greyed, with the reason.
   const held = useHeld();
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -42,6 +47,13 @@ export function ShareLink({ runId, onSignedOut }: { runId: string; onSignedOut: 
       current = false;
     };
   }, [runId, onSignedOut]);
+
+  const read = state.kind !== "loading";
+  const tellRead = useRef(onRead);
+  tellRead.current = onRead;
+  useEffect(() => {
+    if (read) tellRead.current?.();
+  }, [read]);
 
   async function make() {
     setBusy(true);
@@ -109,7 +121,7 @@ export function ShareLink({ runId, onSignedOut }: { runId: string; onSignedOut: 
             </>
           ) : (
             <p className="run-text">
-              A read-only link made {utc(state.share.createdAt)} is active. It is shown only when it is made; make a
+              A read-only link made {localTime(state.share.createdAt)} is active. It is shown only when it is made; make a
               new link to copy one again, which stops this one.
             </p>
           )}

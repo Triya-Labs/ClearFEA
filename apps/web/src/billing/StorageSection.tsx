@@ -7,6 +7,7 @@
 
 import {
   countedBytes,
+  keptUntilDay,
   overLimitLine,
   overStorageLimit,
   rawOutputGoingSoon,
@@ -21,6 +22,7 @@ import { bytes } from "./bytes";
 import { Loading } from "../ui/Loading";
 import { heldProps, useHeld } from "../session/held";
 import { Button, HelpMark } from "../ui";
+import { localTime } from "../units/time";
 import { HardDrive } from "lucide-react";
 
 const KIND_LABELS: Record<StorageKind, string> = {
@@ -163,10 +165,10 @@ function Loaded({ storage, busy, onPin }: { storage: StorageView; busy: string |
             {storage.runs.map((run) => (
               <tr key={run.id}>
                 <td>
-                  Run of “{run.simulationName}”, started {utc(run.startedAt)} UTC
+                  Run of “{run.simulationName}”, started {localTime(run.startedAt)}
                 </td>
                 <td>
-                  {run.pinned ? "Pinned" : run.keptUntil === null ? "" : `Until ${run.keptUntil.slice(0, 10)}`}
+                  {run.pinned ? "Pinned" : run.keptUntil === null ? "" : `Until ${keptUntilDay(run.keptUntil)}`}
                   {soon.has(run.id) && <strong className="sheet-soon"> · removed soon</strong>}
                 </td>
                 <td className="sheet-number">{bytes(run.bytes)}</td>
@@ -182,8 +184,4 @@ function Loaded({ storage, busy, onPin }: { storage: StorageView; busy: string |
       )}
     </>
   );
-}
-
-function utc(timestamp: string): string {
-  return timestamp.slice(0, 19).replace("T", " ");
 }

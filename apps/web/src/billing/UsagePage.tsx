@@ -14,6 +14,7 @@ import { StorageSection } from "./StorageSection";
 import { Loading } from "../ui/Loading";
 import { EmptyState } from "../ui/EmptyState";
 import { Button, HelpMark } from "../ui";
+import { localTime } from "../units/time";
 import "../home/screens.css";
 import { Timer } from "lucide-react";
 
@@ -112,7 +113,7 @@ function UsageContent({ usage }: { usage: UsageView }) {
           <table className="screen-table" aria-label="Runs and meshes">
             <thead>
               <tr>
-                <th>Queued (UTC)</th>
+                <th>Queued</th>
                 <th>What</th>
                 <th>Lane</th>
                 <th className="sheet-number">Solver time</th>
@@ -122,7 +123,7 @@ function UsageContent({ usage }: { usage: UsageView }) {
             <tbody>
               {usage.jobs.map((job) => (
                 <tr key={job.id}>
-                  <td>{utc(job.queuedAt)}</td>
+                  <td>{localTime(job.queuedAt)}</td>
                   <td>{what(job)}</td>
                   <td>{LANES[job.lane]}</td>
                   <td className="sheet-number">{seconds(job.seconds)}</td>
@@ -171,11 +172,6 @@ function what(job: UsageJob): string {
 
 function seconds(value: number): string {
   return `${value.toLocaleString("en-US")} s`;
-}
-
-/** An API timestamp as a fixed, unambiguous UTC time, as the run record writes it. */
-function utc(timestamp: string): string {
-  return timestamp.slice(0, 19).replace("T", " ");
 }
 
 /** One CSV field, quoted when it holds a comma, quote or line break (RFC 4180). */

@@ -82,6 +82,10 @@ describe("planFigures", () => {
       ["auto-mode-2", "Shape of mode 2"],
       ["auto-mode-3", "Shape of mode 3"],
     ]);
+    // A free body's first modes only move it: its report draws the three after them (M22.33).
+    const frequencies = [-0.009, 0, 0.001, 0.002, 0.004, 0.007, 14630, 15210, 18800, 21000];
+    const free = { ...modal, result: { nodes: 10, frequencies, rigidModes: { expected: 6, found: 6 } } } as unknown as typeof modal;
+    expect(planFigures(free, options(["results"], []), views).map((f) => f.caption)).toEqual(["Shape of mode 7", "Shape of mode 8", "Shape of mode 9"]);
   });
 });
 

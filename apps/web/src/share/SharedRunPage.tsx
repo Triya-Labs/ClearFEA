@@ -12,9 +12,10 @@ import { StatusBar } from "../layout/StatusBar";
 import { useTheme } from "../layout/theme";
 import { Viewer } from "../layout/Viewer";
 import { useDisplayUnits } from "../setup/displayUnits";
-import { type ResultChoice, RunResults, utc } from "../setup/RunPanel";
+import { type ResultChoice, RunResults } from "../setup/RunPanel";
 import { HelpMark } from "../ui";
 import { UnitSystemProvider } from "../units/system";
+import { localTimeExact } from "../units/time";
 import "../home/screens.css";
 import "../session/signin.css";
 import "./share.css";
@@ -111,11 +112,11 @@ export function SharedRunPage({ token }: { token: string }) {
             <dt>Analysis</dt>
             <dd>{analysisKinds[run.spec.analysis]}</dd>
             <dt>Started</dt>
-            <dd>{utc(run.createdAt)}</dd>
+            <dd>{localTimeExact(run.createdAt)}</dd>
             {run.finishedAt !== null && (
               <>
                 <dt>Finished</dt>
-                <dd>{utc(run.finishedAt)}</dd>
+                <dd>{localTimeExact(run.finishedAt)}</dd>
               </>
             )}
             <dt>Mesh</dt>

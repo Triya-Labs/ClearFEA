@@ -258,14 +258,21 @@ describe("quantities of a run (M5.1)", () => {
     expect(isModalRun(staticRun)).toBe(false);
     expect(runQuantities(modalRun)).toEqual(["modeShape"]);
     expect(runQuantities(staticRun)).not.toContain("modeShape");
+    // What a view of another analysis left behind picks no mode (M22.33): the run opens on its first.
     expect(runChoice(modalRun, { quantity: "vonMises", deformation: "true", mode: 3 })).toEqual({
       quantity: "modeShape",
       deformation: "auto",
-      mode: 3,
+      mode: 1,
     });
     expect(runChoice(modalRun, { quantity: "modeShape", deformation: "undeformed", mode: 4 }).mode).toBe(1);
     const choice = { quantity: "modeShape" as const, deformation: "auto" as const, mode: 2 };
     expect(runChoice(modalRun, choice)).toBe(choice);
+    // A free body's run opens on the first mode that deforms it; its rigid-body modes can still be picked (M22.33).
+    const frequencies = [-0.009, 0, 0.001, 0.002, 0.004, 0.007, 14630, 15210];
+    const free = { ...modalRun, result: { ...modalRun.result, frequencies, rigidModes: { expected: 6, found: 6 } } };
+    expect(runChoice(free, { quantity: "vonMises", deformation: "auto", mode: 1 }).mode).toBe(7);
+    expect(runChoice(free, { quantity: "modeShape", deformation: "auto", mode: 1 }).mode).toBe(1);
+    expect(runChoice(free, { quantity: "modeShape", deformation: "auto", mode: 9 }).mode).toBe(7);
     // A static run keeps any mode number; it has none.
     expect(runChoice(staticRun, { quantity: "vonMises", deformation: "auto", mode: 7 }).mode).toBe(7);
   });

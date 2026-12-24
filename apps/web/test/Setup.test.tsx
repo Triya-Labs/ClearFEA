@@ -3796,8 +3796,8 @@ describe("run", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Run 1, has a problem" }));
     const record = within(settings().getByLabelText("Run record"));
     expect(settings().getByRole("note", { name: "Setup changed" }).textContent).toMatch(/The setup has changed since this run/);
-    expect(record.getByText("2026-10-15 12:00:00 UTC")).toBeTruthy();
-    expect(record.getByText("2026-10-15 12:01:00 UTC")).toBeTruthy();
+    expect(record.getByText("Oct 15, 2026, 12:00:00 PM UTC")).toBeTruthy();
+    expect(record.getByText("Oct 15, 2026, 12:01:00 PM UTC")).toBeTruthy();
     expect(record.getByText("5 mm, quadratic tetrahedra (10 nodes); 4,000 elements, 7,108 nodes")).toBeTruthy();
     expect(record.getByText("0.0.0+d9d394b")).toBeTruthy();
     expect(record.getByText("2.21")).toBeTruthy();
@@ -4223,10 +4223,30 @@ describe("share link (M8.7)", () => {
     // The panel's foot opens the Share group (M25.7a).
     fireEvent.click(await settings().findByRole("button", { name: "Share this run" }));
     const share = within(await settings().findByRole("region", { name: "Share" }));
-    expect(await share.findByText(/A read-only link made 2026-10-17 06:30:00 UTC is active/)).toBeTruthy();
+    expect(await share.findByText(/A read-only link made Oct 17, 2026, 6:30 AM is active/)).toBeTruthy();
     expect(share.queryByLabelText("Read-only link")).toBeNull();
     expect(share.getByRole("button", { name: "Make a new link" })).toBeTruthy();
     expect(share.getByRole("button", { name: "Revoke the link" })).toBeTruthy();
+  });
+
+  it("brings the Share group into view again once its buttons are drawn, and not when the fold is opened by hand (M22.33)", async () => {
+    serve(routes([simulation(supported)], finishedRun()));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    const foot = await settings().findByRole("button", { name: "Share this run" });
+    const seen: boolean[] = [];
+    // What each scroll had to show: whether the group's button was drawn by then.
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.matches(".run-share-fold")) seen.push(this.textContent?.includes("Make a read-only link") === true);
+    };
+    fireEvent.click(foot);
+    // Two scrolls, in either order: the fold's on the next frame and the one once the link is read.
+    await waitFor(() => expect(seen).toHaveLength(2));
+    expect(seen.at(-1)).toBe(true);
+    fireEvent.click(settings().getByRole("button", { name: "Share", expanded: true }));
+    fireEvent.click(settings().getByRole("button", { name: "Share", expanded: false }));
+    await within(await settings().findByRole("region", { name: "Share" })).findByRole("button", { name: "Make a read-only link" });
+    expect(seen).toHaveLength(2);
   });
 
   it("is not offered while a run solves", async () => {
@@ -4278,7 +4298,7 @@ describe("raw solver output (M8.6)", () => {
     await settings().findByLabelText("Run results");
     unfold("Raw solver output");
     const raw = within(await settings().findByRole("region", { name: "Raw solver output" }));
-    expect(raw.getByTestId("raw-output-state").textContent).toContain("Kept until 2026-11-14 UTC");
+    expect(raw.getByTestId("raw-output-state").textContent).toContain("Kept until Nov 14, 2026");
     expect(raw.getByRole("link", { name: "Download results.frd" }).getAttribute("href")).toBe(
       "/api/runs/r1/files/results.frd?download=1",
     );
@@ -4290,7 +4310,7 @@ describe("raw solver output (M8.6)", () => {
     const pinCall = fetchMock.mock.calls.find(([path]) => path === "/api/runs/r1/pin");
     expect(JSON.parse(String(pinCall?.[1]?.body))).toEqual({ pinned: true });
     fireEvent.click(raw.getByRole("button", { name: "Unpin" }));
-    expect(await raw.findByText(/Kept until 2026-11-14 UTC/)).toBeTruthy();
+    expect(await raw.findByText(/Kept until Nov 14, 2026/)).toBeTruthy();
   });
 
   it("says when the output was removed and runs the run's own setup again", async () => {
@@ -4309,7 +4329,7 @@ describe("raw solver output (M8.6)", () => {
     await settings().findByLabelText("Run results");
     unfold("Raw solver output");
     const raw = within(await settings().findByRole("region", { name: "Raw solver output" }));
-    expect(raw.getByTestId("raw-output-state").textContent).toContain("Removed on 2026-11-15 UTC");
+    expect(raw.getByTestId("raw-output-state").textContent).toContain("Removed on Nov 15, 2026");
     expect(raw.queryByRole("link", { name: /Download results/ })).toBeNull();
     expect(raw.queryByRole("button", { name: "Pin to keep" })).toBeNull();
     fireEvent.click(raw.getByRole("button", { name: "Run this setup again" }));
@@ -5774,6 +5794,33 @@ describe("modal analysis (M6.1)", () => {
     expect(differ.text).toMatch(/^Rigid-body modes: 2 modes found at or near zero .*, where the supports leave no motion free\. A part of the model moves/);
   });
 
+  it("opens a free body's run on the first mode that deforms it and names the ones before it rigid body (M22.33)", async () => {
+    window.localStorage.clear();
+    const frequencies = [-0.0021, 0, 0.0008, 0.001, 0.002, 0.004, 14632.4, 15210];
+    const result: SolveResult = { nodes: 7108, frequencies, rigidModes: { expected: 6, found: 6 }, software: { calculix: "2.21" } };
+    const free: SimulationSpec = { ...modalSpec, supports: [], modes: 8 };
+    serve(
+      routes([simulation(free)], {
+        "GET /api/simulations/s1/runs": {
+          status: 200,
+          json: { runs: [run({ spec: { ...free, solver: "spooles" }, status: "succeeded", stage: null, result, finishedAt: "2026-10-16T12:01:00.000Z" })] },
+        },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1, complete" }));
+    const table = within(await screen.findByLabelText("Natural frequencies"));
+    const mode = (n: number) => table.getByRole("radio", { name: `Show mode ${n}` }) as HTMLInputElement;
+    expect(mode(7).checked).toBe(true);
+    expect(mode(6).closest("tr")?.cells[0]?.textContent).toBe("6 rigid body");
+    expect(mode(7).closest("tr")?.cells[0]?.textContent).toBe("7");
+    // A rigid-body mode can still be looked at.
+    fireEvent.click(mode(1));
+    expect(mode(1).checked).toBe(true);
+    window.localStorage.clear();
+  });
+
   it("shows a modal run's natural frequencies in display units and notes its rigid-body modes", async () => {
     window.localStorage.clear();
     const result: SolveResult = { nodes: 7108, frequencies: [-0.0021, 0.0008, 64.8335, 129.526], software: { calculix: "2.21" } };
@@ -6105,7 +6152,7 @@ describe("report options (M7.1)", () => {
     await waitFor(() => expect(make.disabled).toBe(false));
     // The report's state opens the panel and names the run it is made of (M22.26).
     expect(settings().getAllByRole("heading", { level: 3 })[0]?.textContent).toBe("Word and PDF report");
-    expect(settings().getByText(`Run 1, solved ${new Date("2026-10-17T01:00:00.000Z").toLocaleString()}`)).toBeTruthy();
+    expect(settings().getByText(`Run 1, solved Oct 17, 2026, 1:00 AM`)).toBeTruthy();
     expect(settings().getByText("No report made of this run yet.")).toBeTruthy();
     expect(settings().queryByRole("note", { name: "Setup changed" })).toBeNull();
     const shown = vi.fn();
@@ -6128,6 +6175,50 @@ describe("report options (M7.1)", () => {
     expect(fetchMock.mock.calls.filter(([path]) => String(path).includes("/figures/")).length).toBe(0);
   });
 
+  it("saves the changed options and makes the report of them with one button, where the panel's foot is covered (M22.33)", async () => {
+    const calls: string[] = [];
+    let refuse = true;
+    serve(
+      routes([simulation(supported)], {
+        ...reportRoutes([solvedRun()]),
+        "GET /api/simulations/s1/report-options": {
+          status: 200,
+          json: { options: { ...defaults, sections: ["project", "extremes"] }, saved: true, updatedAt: null },
+        },
+        "PUT /api/simulations/s1/report-options": (init) => {
+          const options = JSON.parse(String(init?.body));
+          calls.push(`saved ${options.titleBlock.title}`);
+          if (refuse) return { status: 400, json: { error: "The title is too long." } };
+          return { status: 200, json: { options, saved: true, updatedAt: "2026-10-17T01:00:00.000Z" } };
+        },
+        "POST /api/runs/r1/report": () => {
+          calls.push("report asked for");
+          return {
+            status: 202,
+            json: { report: { id: "rep1", status: "queued", problem: null, sizeBytes: null, pdfSizeBytes: null, createdAt: "2026-10-17T04:00:00.000Z", finishedAt: null } },
+          };
+        },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
+    const make = (await settings().findByRole("button", { name: "Make the report" })) as HTMLButtonElement;
+    await waitFor(() => expect(make.disabled).toBe(false));
+    // Nothing to save: the panel has its one main button, in the foot.
+    expect(settings().queryByRole("button", { name: "Save and make the report" })).toBeNull();
+    fireEvent.change(settings().getByLabelText("Report title"), { target: { value: "Bracket check" } });
+    const both = () => settings().getByRole("button", { name: "Save and make the report" });
+    // Options that were not stored make no report, and the reason is said.
+    fireEvent.click(both());
+    expect(await settings().findByText(/The title is too long\./)).toBeTruthy();
+    expect(calls).toEqual(["saved Bracket check"]);
+    refuse = false;
+    fireEvent.click(both());
+    expect(await settings().findByText("The report is waiting for the worker…")).toBeTruthy();
+    expect(calls).toEqual(["saved Bracket check", "saved Bracket check", "report asked for"]);
+    expect(settings().queryByRole("button", { name: "Save and make the report" })).toBeNull();
+  });
+
   /** The Report panel's routes for a simulation with these runs. */
   const reportRoutes = (runs: RunView[]) => ({
     "GET /api/simulations/s1/runs": { status: 200, json: { runs } },
@@ -6147,7 +6238,7 @@ describe("report options (M7.1)", () => {
     serve(routes([simulation(thicker)], reportRoutes([solvedRun({ number: 4 })])));
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
-    expect(await settings().findByText(`Run 4, solved ${new Date("2026-10-17T01:00:00.000Z").toLocaleString()}`)).toBeTruthy();
+    expect(await settings().findByText(`Run 4, solved Oct 17, 2026, 1:00 AM`)).toBeTruthy();
     const note = settings().getByRole("note", { name: "Setup changed" });
     expect(note.textContent).toContain("Setup changed since this run");
     expect(note.textContent).toContain("run again for the current setup");

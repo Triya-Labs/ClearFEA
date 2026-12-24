@@ -9,13 +9,9 @@ import { useState } from "react";
 import { pinRun, runBundleUrl, runFileUrl } from "../api/runs";
 import { heldProps, useHeld } from "../session/held";
 import { Button, Notice } from "../ui";
+import { localDay } from "../units/time";
 
 const RAW_FILES = ["results.frd", "results.dat"] as const;
-
-/** A date the way the run record writes times: fixed, UTC, day only. */
-function day(timestamp: string): string {
-  return `${timestamp.slice(0, 10)} UTC`;
-}
 
 /** Whether a run has raw output to show, or had it before the sweep removed it (M25.7a: its fold). */
 export function rawOutputShown(run: Pick<RunView, "status" | "files" | "rawOutput">): boolean {
@@ -62,7 +58,7 @@ export function RawOutput({
       {raw.removedAt !== null ? (
         <>
           <p className="run-text run-text-strong" data-testid="raw-output-state">
-            Removed on {day(raw.removedAt)}, at the end of the retention period, because the run was not pinned. The
+            Removed on {localDay(raw.removedAt)}, at the end of the retention period, because the run was not pinned. The
             results shown here, the solver input and the log are kept.
           </p>
           <div className="run-buttons">
@@ -82,7 +78,7 @@ export function RawOutput({
               ? "Pinned: kept until you unpin the run."
               : raw.keptUntil === null
                 ? "Kept."
-                : `Kept until ${day(raw.keptUntil)}, then removed unless the run is pinned. Everything else of the run is kept.`}
+                : `Kept until ${localDay(raw.keptUntil)}, then removed unless the run is pinned. Everything else of the run is kept.`}
           </p>
           <p className="run-text run-links">
             {stored.map((name, index) => (

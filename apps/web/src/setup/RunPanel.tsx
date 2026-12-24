@@ -69,6 +69,7 @@ import {
   warnedBodyName,
   warnedBodyPercent,
   warnedSharePercent,
+  rigidBodyModes,
   type RunFailure,
   type RunKind,
   type RunFileName,
@@ -108,6 +109,7 @@ import type { Deformation } from "../layout/Viewer";
 import { fromSi } from "../units/convert";
 import { NOT_A_NUMBER, readNumber } from "../units/parse";
 import { useUnitSystem } from "../units/system";
+import { localTimeExact } from "../units/time";
 import {
   type DisplayKind,
   type DisplayUnitChoice,
@@ -136,8 +138,8 @@ import {
 } from "../viewer/resultFields";
 import { Notes } from "./ItemPanels";
 import { saveBlob } from "../saveBlob";
-import { frequenciesCsv } from "../viewer/resultTables";
-import { withoutRoundOff } from "../viewer/roundOff";
+import { frequenciesCsv, placeScale } from "../viewer/resultTables";
+import { placeWithoutRoundOff, withoutRoundOff } from "../viewer/roundOff";
 import type { SafetySettings } from "../viewer/safety";
 import { RawOutput, rawOutputShown } from "./RawOutput";
 import { BodiesTable, SummaryTable } from "./ResultTables";
@@ -892,8 +894,9 @@ function safetyFactorText(value: number): string {
   return value >= SAFETY_FACTOR_CAP ? `${SAFETY_FACTOR_CAP} or more` : `${Number(value.toPrecision(3))}`;
 }
 
-function at(position: number[], unit: string): string {
-  return `at (${position.map((p) => Number(fromSi(p, unit, "length").toPrecision(4))).join(", ")}) ${unit}`;
+/** Where a value is; a coordinate under a millionth of the model's size, `size` (placeScale), is 0. */
+function at(position: number[], unit: string, size: number): string {
+  return `at (${placeWithoutRoundOff(position, size).map((p) => Number(fromSi(p, unit, "length").toPrecision(4))).join(", ")}) ${unit}`;
 }
 
 /** A vector's components to four figures, in brackets, with the unit. */
@@ -921,6 +924,10 @@ export function pointWarningLead(warning: string): string {
   return limit < 0 ? warning : `${warning.slice(0, limit + 2)}.`;
 }
 
+/** What the smallest stress is the smallest of, beside a model that shows its surface's (M22.33, ADR-417). */
+const WHOLE_PART_NOTE =
+  "The smallest in the whole part, inside it as well as on its surface. The model marks the smallest on what is drawn, as Surface min where the two differ.";
+
 /**
  * The answers of a structural run first (ADR-348 item 11; SPEC 11.1): the largest von Mises
  * stress and displacement with where they are, the smallest safety factor against yield, and the
@@ -933,6 +940,7 @@ export function pointWarningLead(warning: string): string {
  * quantity the run did not solve.
  */
 function StructuralAnswers({ result, units, shown }: { result: SolveResult; units: ResultUnits; shown: Quantity }) {
+  const size = placeScale(result);
   const least = result.vonMises?.min;
   const leastShown = least === undefined ? 0 : withoutRoundOff(least.value, result.vonMises?.max.value);
   const points = result.integrationPoints;
@@ -940,7 +948,7 @@ function StructuralAnswers({ result, units, shown }: { result: SolveResult; unit
   const atPoints =
     points === undefined
       ? null
-      : `${figure(points.vonMises.value, units.pressure, "pressure")} at the integration points, ${at(points.vonMises.position, units.length)}; the nodal largest is ${signedPercent(points.difference)} from it${points.spread === undefined ? "" : `, and the elements round it ${spreadWords(points.spread)}`}`;
+      : `${figure(points.vonMises.value, units.pressure, "pressure")} at the integration points, ${at(points.vonMises.position, units.length, size)}; the nodal largest is ${signedPercent(points.difference)} from it${points.spread === undefined ? "" : `, and the elements round it ${spreadWords(points.spread)}`}`;
   const stressHint =
     atPoints === null && agreement === null ? undefined : (
       <span className="run-hint-lines">
@@ -961,7 +969,7 @@ function StructuralAnswers({ result, units, shown }: { result: SolveResult; unit
             name="Von Mises stress, max"
             value={amount(result.vonMises.max.value, units.pressure, "pressure")}
             unit={units.pressure}
-            place={at(result.vonMises.max.position, units.length)}
+            place={at(result.vonMises.max.position, units.length, size)}
             hint={stressHint}
             shown={shown === "vonMises"}
           />
@@ -971,7 +979,7 @@ function StructuralAnswers({ result, units, shown }: { result: SolveResult; unit
             name="Displacement, max"
             value={amount(result.displacement.max.value, units.length, "length")}
             unit={units.length}
-            place={at(result.displacement.max.position, units.length)}
+            place={at(result.displacement.max.position, units.length, size)}
             shown={shown === "displacement"}
           />
         )}
@@ -979,7 +987,7 @@ function StructuralAnswers({ result, units, shown }: { result: SolveResult; unit
           <Tile
             name="Safety factor, min"
             value={safetyFactorText(result.safetyFactor.min.value)}
-            place={`against yield, ${at(result.safetyFactor.min.position, units.length)}`}
+            place={`against yield, ${at(result.safetyFactor.min.position, units.length, size)}`}
             shown={shown === "safetyFactor"}
           />
         ) : result.vonMises === undefined ? null : (
@@ -1001,7 +1009,7 @@ function StructuralAnswers({ result, units, shown }: { result: SolveResult; unit
                 <span>{figure(error.atPeak, units.fraction, "fraction")} at the largest von Mises stress</span>
                 <span>
                   CalculiX's estimate, from how much the stress changes across the elements there; the largest,{" "}
-                  {figure(error.max.value, units.fraction, "fraction")} {at(error.max.position, units.length)}, is where the stress is small or
+                  {figure(error.max.value, units.fraction, "fraction")} {at(error.max.position, units.length, size)}, is where the stress is small or
                   changes sign
                 </span>
               </span>
@@ -1016,20 +1024,20 @@ function StructuralAnswers({ result, units, shown }: { result: SolveResult; unit
           figures
           hint={
             leastShown === least.value
-              ? at(least.position, units.length)
-              : `${at(least.position, units.length)}. The run holds ${figure(least.value, units.pressure, "pressure")} there, under a millionth of the largest: round-off, shown as 0.`
+              ? `${at(least.position, units.length, size)}. ${WHOLE_PART_NOTE}`
+              : `${at(least.position, units.length, size)}. The run holds ${figure(least.value, units.pressure, "pressure")} there, under a millionth of the largest: round-off, shown as 0. ${WHOLE_PART_NOTE}`
           }
         >
           {figure(leastShown, units.pressure, "pressure")}
         </ReadRow>
       )}
       {result.tresca && (
-        <ReadRow name="Tresca, max" figures hint={at(result.tresca.max.position, units.length)}>
+        <ReadRow name="Tresca, max" figures hint={at(result.tresca.max.position, units.length, size)}>
           {figure(result.tresca.max.value, units.pressure, "pressure")}
         </ReadRow>
       )}
       {result.equivalentStrain && (
-        <ReadRow name="Equivalent strain, max" figures hint={at(result.equivalentStrain.max.position, units.length)}>
+        <ReadRow name="Equivalent strain, max" figures hint={at(result.equivalentStrain.max.position, units.length, size)}>
           {figure(result.equivalentStrain.max.value, units.strain, "strain")}
         </ReadRow>
       )}
@@ -1051,6 +1059,7 @@ function Reactions({ result, spec, units }: { result: SolveResult; spec: Simulat
   // A support on edges only takes its moment about its edges' centre (ADR-105).
   const onEdges = new Set(spec.supports.filter((s) => s.faces.length === 0 && supportEdges(s).length > 0).map((s) => s.id));
   const loadName = new Map(spec.loads.map((l) => [l.id, l.name]));
+  const size = placeScale(result);
   const balance = result.balance;
   // Without a balance (a run solved before M3.2) there is no scale, and every figure is as stored.
   const clean = (values: readonly number[], scale: number | undefined) => values.map((v) => withoutRoundOff(v, scale));
@@ -1061,7 +1070,7 @@ function Reactions({ result, spec, units }: { result: SolveResult; spec: Simulat
       const name = supportName.get(reaction.supportId) ?? reaction.supportId;
       const moment =
         reaction.moment && reaction.point
-          ? `moment ${components(momentOf(reaction.moment), units.moment, "moment")} about the ${onEdges.has(reaction.supportId) ? "edges'" : "faces'"} centre ${at(reaction.point, units.length)}`
+          ? `moment ${components(momentOf(reaction.moment), units.moment, "moment")} about the ${onEdges.has(reaction.supportId) ? "edges'" : "faces'"} centre ${at(reaction.point, units.length, size)}`
           : undefined;
       return {
         name,
@@ -1153,6 +1162,7 @@ function heatFlowText(heat: number, unit: string): string {
  */
 function ThermalAnswers({ result, spec, units, shown }: { result: SolveResult; spec: SimulationSpec; units: ResultUnits; shown: Quantity }) {
   const { temperature, heatFlux, heatFlows, heatBalance } = result;
+  const size = placeScale(result);
   const loadName = new Map(spec.loads.map((l) => [l.id, l.name]));
   const formula = temperaturesByFormula(spec) ? (spec.temperatureField ?? null) : null;
   const flows = formula === null && heatFlux !== undefined && heatFlows !== undefined && heatBalance !== undefined;
@@ -1170,14 +1180,14 @@ function ThermalAnswers({ result, spec, units, shown }: { result: SolveResult; s
               name="Temperature, max"
               value={amount(temperature.max.value, units.temperature, "temperature")}
               unit={units.temperature}
-              place={at(temperature.max.position, units.length)}
+              place={at(temperature.max.position, units.length, size)}
               shown={shown === "temperature"}
             />
             <Tile
               name="Temperature, min"
               value={amount(temperature.min.value, units.temperature, "temperature")}
               unit={units.temperature}
-              place={at(temperature.min.position, units.length)}
+              place={at(temperature.min.position, units.length, size)}
             />
           </>
         )}
@@ -1186,7 +1196,7 @@ function ThermalAnswers({ result, spec, units, shown }: { result: SolveResult; s
             name="Heat flux, max"
             value={amount(heatFlux.max.value, units.heatFlux, "heatFlux")}
             unit={units.heatFlux}
-            place={at(heatFlux.max.position, units.length)}
+            place={at(heatFlux.max.position, units.length, size)}
             shown={shown === "heatFlux"}
           />
         )}
@@ -1233,7 +1243,8 @@ function ThermalAnswers({ result, spec, units, shown }: { result: SolveResult; s
  * the mode shape the viewer draws (M6.2, ADR-071), and the Warnings of its modes: a frequency
  * range the modes found do not cover, and rigid-body modes the supports did not leave (M21.8). A
  * mode near zero is a rigid-body mode of a body no support holds; rounding can put it a little
- * below zero. How the shape is drawn is in the panel's Show on the model.
+ * below zero. Those the run counted say so beside their number, and the first mode after them is
+ * the one shown until another is picked (runChoice; M22.33, ADR-417). How the shape is drawn is in the panel's Show on the model.
  */
 function ModalAnswers({
   result,
@@ -1252,6 +1263,7 @@ function ModalAnswers({
   const frequencies = result.frequencies ?? [];
   const largest = Math.max(0, ...frequencies.map((f) => Math.abs(f)));
   const rigid = frequencies.some((f) => Math.abs(f) <= RIGID_BODY_FRACTION * largest);
+  const rigidCount = rigidBodyModes(result);
   const rigidModes = result.rigidModes === undefined ? null : rigidModesWords(result.rigidModes);
   return (
     <>
@@ -1279,7 +1291,10 @@ function ModalAnswers({
                 return (
                   // biome-ignore lint/suspicious/noArrayIndexKey: the mode number is the position
                   <tr key={k} data-shown={shown ? "true" : undefined} onClick={() => onChoiceChange({ ...choice, mode })}>
-                    <th scope="row">{mode}</th>
+                    <th scope="row">
+                      {mode}
+                      {mode <= rigidCount && <span className="run-mode-rigid"> rigid body</span>}
+                    </th>
                     <td className="ui-table-number">{Number(fromSi(f, units.frequency, "frequency").toPrecision(4))}</td>
                     <td>
                       <input
@@ -1360,11 +1375,6 @@ function ModeShapeFields({ choice, onChoiceChange }: { choice: ResultChoice; onC
       />
     </>
   );
-}
-
-/** An API timestamp as a fixed, unambiguous UTC time. */
-export function utc(timestamp: string): string {
-  return `${timestamp.slice(0, 19).replace("T", " ")} UTC`;
 }
 
 function version(value: string | number | null): string {
@@ -1593,11 +1603,11 @@ function RunRecord({ run, open }: { run: RunView; open: boolean }) {
       }
     >
       <ReadRow name="Started" figures>
-        {utc(run.createdAt)}
+        {localTimeExact(run.createdAt)}
       </ReadRow>
       {run.finishedAt !== null && (
         <ReadRow name="Finished" figures>
-          {utc(run.finishedAt)}
+          {localTimeExact(run.finishedAt)}
         </ReadRow>
       )}
       <ReadRow name="Mesh" figures>
@@ -2104,7 +2114,7 @@ function headTag(run: RunView): string {
  * Since M25.7a (ADR-348 item 11) a card that opens on the answers: the result summary and the
  * reactions and balance, then in folds the comparison with a verification case's reference
  * values, the tables, what the model shows, the units, the run record (with its details in a
- * dialog), the export, the raw solver output and the solver log; Make the report and Share at its
+ * dialog), the export, the raw solver output and the solver log; Open the report and Share at its
  * foot.
  */
 export function RunPanel({
@@ -2166,7 +2176,7 @@ export function RunPanel({
   /** A run of a simulation copied from a verification case: the case's checks compared with the
    * run (SPEC 19.6; M21.6, ADR-320), in a fold after its answers. */
   comparison?: ReactNode;
-  /** Opens the simulation's report, where it is made for this run (M25.7a): the foot's Make the report. */
+  /** Opens the simulation's report, where it is made for this run (M25.7a): the foot's Open the report. */
   onReport?: () => void;
 }) {
   const solving = run.status === "solving";
@@ -2179,6 +2189,9 @@ export function RunPanel({
   const thermalStress = isThermalStressRun(run);
   const [sharing, setSharing] = useState(false);
   const shareFold = useRef<HTMLDivElement>(null);
+  // Whether the foot's Share opened the fold and its buttons are not drawn yet.
+  const showShare = useRef(false);
+  const shareInView = () => shareFold.current?.scrollIntoView?.({ block: "nearest" });
   const copied = copiedText(run);
   const name = run.number === undefined ? "Run" : `Run ${run.number}`;
   const raw = rawOutputShown(run);
@@ -2200,8 +2213,9 @@ export function RunPanel({
         result !== null ? (
           <PaneFoot>
             {onReport !== undefined && (
+              // It opens the Report panel, whose own button makes the report (M22.33, ADR-417).
               <Button kind="main" icon={<FileText size={14} aria-hidden="true" />} onClick={onReport}>
-                Make the report
+                Open the report
               </Button>
             )}
             <Button
@@ -2211,8 +2225,10 @@ export function RunPanel({
               aria-expanded={sharing}
               onClick={() => {
                 setSharing(true);
-                // The fold opens, then comes into view above the foot.
-                requestAnimationFrame(() => shareFold.current?.scrollIntoView?.({ block: "nearest" }));
+                // The fold opens, then comes into view above the foot, and again once it has read
+                // whether there is a link: its buttons are drawn only then (M22.33).
+                showShare.current = true;
+                requestAnimationFrame(shareInView);
               }}
             >
               Share
@@ -2250,10 +2266,18 @@ export function RunPanel({
         </Group>
       )}
       {result && (
-        <div ref={shareFold}>
+        <div ref={shareFold} className="run-share-fold">
           <Group title="Share" defaultOpen={false} open={sharing} onOpenChange={setSharing}>
             {/* Sibling keys must differ: two children with the run's id as key left stale copies behind. */}
-            <ShareLink key={`share-${run.id}`} runId={run.id} onSignedOut={onSignedOut} />
+            <ShareLink
+              key={`share-${run.id}`}
+              runId={run.id}
+              onSignedOut={onSignedOut}
+              onRead={() => {
+                if (showShare.current) shareInView();
+                showShare.current = false;
+              }}
+            />
             {/* Publish (M22.5b): on a succeeded run only, and only where this site's capabilities say so. */}
             {publish && <Publish key={`publish-${run.id}`} runId={run.id} onSignedOut={onSignedOut} />}
           </Group>
