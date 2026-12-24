@@ -371,7 +371,8 @@ test("E-03: a model of two bonded bodies from upload to results", async ({ page 
     await treeRow(page, "Analysis settings").click();
     await expect(settings.getByRole("region", { name: "Analysis settings", exact: true }).getByLabel("Analysis type", { exact: true })).toHaveValue("linear_static");
 
-    await tree.getByRole("button", { name: "Static structural", exact: true }).click();
+    // Named by nobody, it is called by the analysis type it was changed to (M22.28).
+    await tree.getByRole("button", { name: "Thermal stress", exact: true }).click();
     await expect(treeRow(page, "Run 2")).toBeVisible();
     await treeRow(page, "Analysis settings").click();
     await expect(settings.getByRole("region", { name: "Analysis settings", exact: true }).getByLabel("Analysis type", { exact: true })).toHaveValue("thermal_stress");

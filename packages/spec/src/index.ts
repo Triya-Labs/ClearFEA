@@ -102,6 +102,7 @@ export {
   type CountRange,
   checkEstimatorTable,
   DEFAULT_SOLVER,
+  defaultSolver,
   dofsPerNode,
   estimateMesh,
   estimateMeshSize,

@@ -32,6 +32,7 @@ import {
   isModal,
   isThermal,
   DEFAULT_MODES,
+  DEFAULT_SOLVER,
   type Load,
   type LocalMeshScope,
   type LocalMeshSize,
@@ -571,7 +572,6 @@ function withWrongAnalysis(spec: SimulationSpec, item: Support | Load, errors: r
   return wrong === null ? [...errors] : [...errors, wrong];
 }
 
-/** Sets the analysis type (M5.1). Items that do not belong to it stay, marked, until deleted. */
 /** Where a thermal stress analysis takes its temperatures (M21.14, ADR-293). */
 export type TemperatureSource = "thermal_step" | "formula";
 
@@ -584,10 +584,24 @@ export function setTemperatureSource(spec: SimulationSpec, source: TemperatureSo
   return { ...spec, temperatureField: source === "formula" ? { type: "formula", formula } : null };
 }
 
+/**
+ * Sets the analysis type (M5.1). Items that do not belong to it stay, marked, until deleted.
+ *
+ * The equation solver follows the type where nobody picked it (M22.28, ADR-410). A modal analysis
+ * cannot use PaStiX, the other types' default: the setup then names no solver, which reads as
+ * SPOOLES (`specSolver`), until the type changes again or the user picks one. So a solver the
+ * setup names in a modal analysis is one somebody picked, and it is kept through any change: an
+ * iterative one too, which the checks before a run say a modal analysis cannot use.
+ */
 export function setAnalysis(spec: SimulationSpec, analysis: AnalysisType): SimulationSpec {
-  // A modal analysis starts with the default number of modes (M6.1); it stays when the type changes.
-  if (analysis === "modal" && (spec.modes ?? null) === null) return { ...spec, analysis, modes: DEFAULT_MODES };
-  return { ...spec, analysis };
+  const { solver: named, ...rest } = spec;
+  if (analysis === "modal") {
+    // The default number of modes to start with (M6.1); it stays when the type changes.
+    const modal = { ...rest, analysis, modes: spec.modes ?? DEFAULT_MODES };
+    return named === undefined || named === DEFAULT_SOLVER ? modal : { ...modal, solver: named };
+  }
+  const solver = named ?? (spec.analysis === "modal" ? DEFAULT_SOLVER : undefined);
+  return solver === undefined ? { ...rest, analysis } : { ...rest, analysis, solver };
 }
 
 /** True when length a is larger than length b; false when either unit is unknown. */

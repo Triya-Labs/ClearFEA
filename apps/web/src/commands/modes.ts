@@ -20,16 +20,14 @@
 import {
   DEFAULT_CELLS_ACROSS,
   DEFAULT_THROUGH_THICKNESS,
+  defaultSolver,
   type InterfaceMode,
   type MeshSettings,
   namedMeshes,
   type Outputs,
   outputsOf,
-  runSolvers,
   SOLVER_LABELS,
   type SimulationSpec,
-  type Solver,
-  specRunKind,
   specSolver,
 } from "@clearfea/spec";
 import { createContext, useContext } from "react";
@@ -80,14 +78,6 @@ export function supportLevel(type: SupportType): Level {
  */
 export function loadLevel(type: LoadType): Level {
   return type === "insulated" ? 1 : command(`loads.${type}`).level;
-}
-
-/**
- * The equation solver a setup gets without asking (SPEC 10.1, as built): the first the run's
- * kind may use, PaStiX for a static or thermal run and SPOOLES for a modal one.
- */
-export function defaultSolver(spec: Pick<SimulationSpec, "analysis" | "modes">): Solver {
-  return runSolvers(specRunKind(spec))[0] ?? "pastix";
 }
 
 /** The output requests in words, for Simple mode's "advanced settings changed" and the run list (M21.9). */

@@ -235,6 +235,7 @@ import { selectionToSave } from "./geometry/selections";
 import { useMaterials } from "./setup/useMaterials";
 import { useMesh } from "./setup/useMesh";
 import { useRun } from "./setup/useRun";
+import { useSimulationName } from "./setup/simulationName";
 import { simulationTopology, useSimulation } from "./setup/useSimulation";
 import { useViews } from "./setup/useViews";
 import { FirstRunOverlay } from "./workbench/FirstRunOverlay";
@@ -952,7 +953,7 @@ function Workbench({
   const [stepPreview, setStepPreview] = useState<StepPreview | null>(null);
   const [openSimulationId, setOpenSimulationId] = useState<string | null>(null);
   const contents = useProjectContents(projectId, signedOut);
-  const { putGeometry, putSimulation } = contents;
+  const { putGeometry, putSimulation, changeSimulation } = contents;
   const geometries = contents.state.kind === "loaded" ? contents.state.geometries : [];
   const simulationList = contents.state.kind === "loaded" ? contents.state.simulations : [];
   const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
@@ -1123,6 +1124,8 @@ function Workbench({
     readOnly,
   );
   const { setup } = simulation;
+  // A simulation nobody named is called by its analysis type once a change of it is stored (M22.28).
+  useSimulationName(readOnly ? null : simulation, simulationList, changeSimulation);
   // The shown geometry's preparations and the open simulation's mapping reports (SPEC 3.8, 13.1;
   // M20.10b), read again after a preparation is made, named or made current, and after a report
   // is accepted or kept. An example's reader lists none.

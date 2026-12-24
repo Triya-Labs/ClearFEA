@@ -18,6 +18,7 @@ import {
   redetectedBonds,
   type SimulationSpec,
   simulationSpecProblems,
+  specSolver,
   unheldBodies,
   validateSimulationSpec,
   WARNED_BODY_SHARE_ACKNOWLEDGED,
@@ -1121,11 +1122,18 @@ describe("pre-run validation of a modal analysis (M6.1)", () => {
     expect(preRunProblems({ ...modal(), supports: [] }, topology)).toEqual([]);
   });
 
-  it("asks for SPOOLES instead of PaStiX, also the default one, held or not (ADR-072)", () => {
+  it("runs a modal setup that names no solver, which SPOOLES then solves (M22.28, ADR-410)", () => {
+    const { solver: _, ...unnamed } = modal();
+    expect(specSolver(unnamed)).toBe("spooles");
+    expect(preRunProblems(unnamed, topology)).toEqual([]);
+    expect(preRunProblems({ ...unnamed, supports: [] }, topology)).toEqual([]);
+  });
+
+  it("asks for SPOOLES instead of a PaStiX the setup names, held or not (ADR-072)", () => {
     const message =
       "PaStiX is not used for modal analysis: in ClearFEA's solver benchmark it stopped with a memory error on about one modal run in three. Choose SPOOLES as the equation solver.";
-    const { solver: _, ...unnamed } = modal();
-    for (const s of [{ ...modal(), solver: "pastix" as const }, unnamed, { ...unnamed, supports: [] }]) {
+    const named = { ...modal(), solver: "pastix" as const };
+    for (const s of [named, { ...named, supports: [] }]) {
       expect(preRunProblems(s, topology)).toEqual([{ item: "run", message }]);
     }
   });

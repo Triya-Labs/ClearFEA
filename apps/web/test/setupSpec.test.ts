@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type AnalysisType,
   emptySimulationSpec,
+  frozenBonds,
   type Load,
   type MeshView,
   preRunProblems,
   type RunView,
   type SimulationSpec,
+  type Solver,
+  specSolver,
   thermalBodyMessages,
 } from "@clearfea/spec";
 import { describe, expect, it } from "vitest";
 import { simulationStatus } from "../src/layout/SimulationTree";
+import { sameSetup } from "../src/setup/panelContract";
 import {
   addFixedSupport,
   addLoad,
@@ -597,6 +602,55 @@ describe("bodies no support holds (M4.4)", () => {
     const accepted = setupStatus(assemblySpec("accepted"), assembly);
     expect([...accepted.values()].every((s) => s.mark === "complete")).toBe(true);
     expect(preRunProblems(assemblySpec("accepted"), assembly)).toEqual([]);
+  });
+});
+
+describe("the equation solver when the analysis type changes (M22.28, ADR-410)", () => {
+  const others = ["linear_static", "steady_thermal", "thermal_stress"] as const;
+  /** A setup of this type whose user picked this solver, or none. */
+  const setup = (analysis: AnalysisType, solver?: Solver): SimulationSpec => ({ ...empty(), analysis, solver });
+
+  it("solves a modal analysis with SPOOLES and any other with PaStiX, where nobody picked one", () => {
+    for (const analysis of others) {
+      const modal = setAnalysis(setup(analysis, "pastix"), "modal");
+      expect(specSolver(modal)).toBe("spooles");
+      // The key is left out, not undefined: the schema's validator throws on an undefined value.
+      expect("solver" in modal).toBe(false);
+      expect(setupStatus(modal, topology).get("control")?.notes ?? []).toEqual([]);
+      expect(preRunProblems(modal, topology).filter((p) => p.item === "run")).toEqual([]);
+      for (const next of others) expect(setAnalysis(modal, next).solver).toBe("pastix");
+    }
+  });
+
+  it("gives back the setup it started from, and keeps PaStiX between the types that use it", () => {
+    const start = { ...empty(), modes: 6 };
+    expect(start.solver).toBe("pastix");
+    expect(sameSetup(setAnalysis(setAnalysis(start, "modal"), "linear_static"), start)).toBe(true);
+    for (const analysis of others) for (const next of others) expect(setAnalysis(setup(analysis, "pastix"), next).solver).toBe("pastix");
+  });
+
+  it("keeps a solver the user picked, through every change", () => {
+    for (const solver of ["spooles", "iterative_cholesky", "iterative_scaling"] as const) {
+      for (const analysis of others) {
+        const modal = setAnalysis(setup(analysis, solver), "modal");
+        expect(modal.solver).toBe(solver);
+        for (const next of others) {
+          expect(setAnalysis(modal, next).solver).toBe(solver);
+          expect(setAnalysis(setup(analysis, solver), next).solver).toBe(solver);
+        }
+      }
+    }
+    // Picked under the modal analysis: what an example or a setup stored before M22.28 names.
+    expect(setAnalysis(setup("modal", "spooles"), "linear_static").solver).toBe("spooles");
+  });
+
+  it("reads a modal run as the setup it was started from, with the solver named or not", () => {
+    const context = { topology, preparationId: null };
+    const unnamed = setAnalysis(empty(), "modal");
+    const run = { ...unnamed, solver: "spooles" as const, ...frozenBonds(unnamed, topology, null) };
+    expect(sameSpec(run, unnamed, context)).toBe(true);
+    expect(sameSpec(run, { ...unnamed, solver: "spooles" }, context)).toBe(true);
+    expect(sameSpec(run, { ...unnamed, solver: "pastix" }, context)).toBe(false);
   });
 });
 

@@ -200,7 +200,7 @@ export type HexIntegration = "reduced" | "full";
  */
 export type MeshRepairMode = "automatic" | "off";
 /**
- * CalculiX's equation solver for a run (ADR-063). pastix, the default, and spooles are direct solvers, verified to the 0.1 percent checks. iterative_cholesky and iterative_scaling need far less memory but stop at CalculiX 2.21's fixed relative residual of 1e-4, which left verification results up to about 0.5 percent off.
+ * CalculiX's equation solver for a run (ADR-063). pastix, the default but for a modal analysis, which uses spooles (ADR-072), and spooles are direct solvers, verified to the 0.1 percent checks. iterative_cholesky and iterative_scaling need far less memory but stop at CalculiX 2.21's fixed relative residual of 1e-4, which left verification results up to about 0.5 percent off.
  *
  * This interface was referenced by `Simulation`'s JSON-Schema
  * via the `definition` "Solver".
@@ -1585,7 +1585,7 @@ export interface SimulationSpec {
    */
   meshes?: [MeshSettings, ...MeshSettings[]];
   /**
-   * The equation solver (ADR-063). Absent in specs saved before ADR-063, which means pastix. A run's frozen spec always names it, except for runs made before ADR-063, which were solved with spooles.
+   * The equation solver (ADR-063). Absent means the analysis type's own: spooles for a modal analysis, pastix for every other (M22.28, ADR-410). It is absent in a modal setup whose solver nobody picked, and in specs saved before ADR-063. A run's frozen spec always names it, except for runs made before ADR-063, which were solved with spooles.
    */
   solver?: "pastix" | "spooles" | "iterative_cholesky" | "iterative_scaling";
   outputRequests?: OutputRequests1;
@@ -3379,7 +3379,7 @@ export interface SimulationSpec1 {
    */
   meshes?: [MeshSettings, ...MeshSettings[]];
   /**
-   * The equation solver (ADR-063). Absent in specs saved before ADR-063, which means pastix. A run's frozen spec always names it, except for runs made before ADR-063, which were solved with spooles.
+   * The equation solver (ADR-063). Absent means the analysis type's own: spooles for a modal analysis, pastix for every other (M22.28, ADR-410). It is absent in a modal setup whose solver nobody picked, and in specs saved before ADR-063. A run's frozen spec always names it, except for runs made before ADR-063, which were solved with spooles.
    */
   solver?: "pastix" | "spooles" | "iterative_cholesky" | "iterative_scaling";
   outputRequests?: OutputRequests1;
