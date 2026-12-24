@@ -464,6 +464,52 @@ describe("setup tree", () => {
     expect(screen.queryByRole("region", { name: "Check geometry" })).toBeNull();
   });
 
+  // The answer to Start setup, given only when the test says so, as a server far away gives it.
+  function heldStart(created: SimulationView = simulation()) {
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const route = async (): Promise<Reply> => {
+      await asked;
+      return { status: 201, json: { simulation: created } };
+    };
+    return { route, answer: () => answer() };
+  }
+  const shownWorkspace = () =>
+    within(screen.getByRole("tablist", { name: "Workspaces" })).getByRole("tab", { selected: true }).textContent;
+  const toWorkspace = (name: string) =>
+    fireEvent.click(within(screen.getByRole("tablist", { name: "Workspaces" })).getByRole("tab", { name: new RegExp(`^${name}`) }));
+
+  it.each(["Prepare", "Solve"])("leaves a person who pressed %s before the setup was started in that workspace (M22.40)", async (workspace) => {
+    const { route, answer } = heldStart();
+    serve(routes([], { "POST /api/simulations": route }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Start setup" }));
+    toWorkspace(workspace);
+    expect(tree().queryByRole("button", { name: "Materials, incomplete" })).toBeNull();
+    answer();
+    // The setup opens in the tree, and what the person looks at stays.
+    expect(await tree().findByRole("button", { name: "Materials, incomplete" })).toBeTruthy();
+    expect(shownWorkspace()).toBe(workspace);
+    expect(settings().queryByLabelText("Analysis type")).toBeNull();
+    expect(settings().getByRole("region", { name: "Geometry" })).toBeTruthy();
+  });
+
+  it("leaves a panel opened before the setup was started open (M22.40)", async () => {
+    const { route, answer } = heldStart();
+    serve(routes([], { "POST /api/simulations": route }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Start setup" }));
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Ribbon" })).getByRole("button", { name: "Check geometry" }));
+    expect(await screen.findByRole("region", { name: "Check geometry" })).toBeTruthy();
+    answer();
+    expect(await tree().findByRole("button", { name: "Materials, incomplete" })).toBeTruthy();
+    expect(shownWorkspace()).toBe("Prepare");
+    expect(screen.getByRole("region", { name: "Check geometry" })).toBeTruthy();
+    expect(settings().queryByLabelText("Analysis type")).toBeNull();
+  });
+
   it("asks for the unit before setup can start", async () => {
     serve({
       ...routes([]),
@@ -6433,6 +6479,44 @@ describe("project tree (M15.1)", () => {
     expect(await tree().findByRole("button", { name: "Start setup" })).toBeTruthy();
     expect(tree().getByText(/Starts a simulation on plate\.step/)).toBeTruthy();
     expect(tree().getByRole("button", { name: "plate.step, complete" }).getAttribute("aria-current")).toBe("true");
+  });
+
+  it("keeps the simulation a person opened while another geometry's setup was being started, and its edits (M22.40)", async () => {
+    const created = second({ id: "s3", name: "Static structural", geometryId: "g3", spec: { ...emptySpec, geometryId: "g3" } });
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    serve(
+      twoOfEach({
+        "POST /api/simulations": async () => {
+          await asked;
+          return { status: 201, json: { simulation: created } };
+        },
+        "GET /api/simulations/s3": { status: 200, json: { simulation: created } },
+        "GET /api/simulations/s3/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: null }] } },
+        "GET /api/simulations/s3/runs": { status: 200, json: { runs: [] } },
+      }),
+    );
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Bolt load, incomplete" })).toBeTruthy();
+    fireEvent.click(tree().getByRole("button", { name: "plate.step, complete" }));
+    fireEvent.click(await tree().findByRole("button", { name: "Start setup" }));
+    fireEvent.click(tree().getByRole("button", { name: "Bolt load" }));
+    fireEvent.click(await tree().findByRole("button", { name: "Materials, incomplete" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add an empty material" }));
+    expect(await tree().findByRole("button", { name: /^Material 1, / })).toBeTruthy();
+    answer();
+    // The new simulation is listed; the one the person works in stays open with what was added to it.
+    await waitFor(() => expect(tree().getAllByRole("button", { name: "Static structural" })).toHaveLength(2));
+    expect(tree().getByRole("button", { name: /^Bolt load, / })).toBeTruthy();
+    expect(tree().getByRole("button", { name: /^Material 1, / })).toBeTruthy();
+    expect(settings().getByRole("region", { name: "Material" })).toBeTruthy();
+    // Its geometry opens it, with its unit locked by it.
+    fireEvent.click(tree().getByRole("button", { name: "plate.step, complete" }));
+    expect(await tree().findByRole("button", { name: "Static structural, incomplete" })).toBeTruthy();
+    expect(tree().queryByRole("button", { name: "Start setup" })).toBeNull();
+    expect(await screen.findByText(/is locked, because a simulation uses this geometry/)).toBeTruthy();
   });
 
   it("starts another simulation on a geometry of the project and renames it", async () => {

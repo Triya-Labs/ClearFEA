@@ -79,6 +79,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 
 ### Fixed
 
+- Opening another geometry or simulation right after pressing Start setup keeps you there. The simulation being started took its place when it was ready, and a change you had just made and not saved was lost.
 - The report's picture of a load given in a local coordinate system draws its arrow along that system. The arrow pointed along the global axes; the solution was right. Make a report again to get the right picture.
 - Coordinates, centres of gravity and reactions that are only round-off, such as -4.4e-14 mm, are shown as 0 beside the results, in XY plots and in the report.
 - The table of reactions and loads is readable in the settings pane, and values that are only round-off are shown as 0 in the results, on a shared run and in the report's smallest values.
@@ -98,7 +99,7 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - Faces picked for one tool no longer go into the next one. A load added after a mesh size, a saved selection or a Prepare step such as Defeature took the faces picked for that tool, and a Prepare step opened with the faces of the support or load before it.
 - A new mesh size, edge division or gap takes each face, edge or vertex as you click it, as a new support or load does. Before, it stayed empty until Pick was pressed.
 - A Prepare step applied before a simulation is started is drawn: the new preparation opens in the viewer, which went on showing the model as imported.
-- Start setup opens the analysis settings, where the analysis type is selected. Before, the panel that was open stayed.
+- Start setup opens the analysis settings, where the analysis type is selected. Before, the panel that was open stayed. If you go to another workspace or open another panel before the server has made the simulation, you stay there.
 - The estimate of a run follows load cases added to the setup, or taken out of it, at once.
 - A load that acts only where a support holds every direction, and a body held on every face, are Warnings before a run. So is a load that acts only in the direction its faces are held in, such as a pressure on a symmetry face, a bearing load on a hole held radially or a force along a direction a prescribed displacement holds: all of it goes into the reactions.
 - Enter after a ribbon command saves the new item instead of adding a second one.

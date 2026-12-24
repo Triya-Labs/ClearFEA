@@ -251,6 +251,9 @@ export function useSimulation(
 
   // Setup needs a geometry whose unit is confirmed; its faces are then fixed.
   const id = geometry?.status === "ready" ? geometry.id : null;
+  // What is shown now, which the answer to `start` is held to when it comes (M22.40).
+  const shown = useRef({ id, simulationId });
+  shown.current = { id, simulationId };
   useEffect(() => {
     if (id !== null && simulationId !== null && openId.current === simulationId) return;
     flush(false);
@@ -302,11 +305,16 @@ export function useSimulation(
 
   /**
    * Creates a simulation on the geometry and opens it; returns it, or null when it was refused.
+   * When another geometry or simulation was opened before the server answered, that one stays open
+   * with the changes made in it, and the new simulation is returned with `open` false (M22.40).
    * `on`: a preparation of the geometry other than the first to set it up on, with its topology
    * (the geometry's current one, M20.22); without it, the first, whose topology the geometry's is.
    */
   const start = useCallback(
-    async (name = NEW_SIMULATION_NAME, on?: { preparationId: string; topology: Topology }): Promise<SimulationView | null> => {
+    async (
+      name = NEW_SIMULATION_NAME,
+      on?: { preparationId: string; topology: Topology },
+    ): Promise<{ created: SimulationView; open: boolean } | null> => {
       if (id === null || setup.kind !== "absent") return null;
       setStarting(true);
       const result = await createSimulation(id, name, on?.preparationId);
@@ -317,8 +325,9 @@ export function useSimulation(
         return null;
       }
       setStartProblem(undefined);
-      opened(result.value, on?.topology ?? setup.topology);
-      return result.value;
+      const open = shown.current.id === id && shown.current.simulationId === null;
+      if (open) opened(result.value, on?.topology ?? setup.topology);
+      return { created: result.value, open };
     },
     [id, setup, failed, opened],
   );

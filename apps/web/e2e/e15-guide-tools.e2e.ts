@@ -347,6 +347,10 @@ test("E-15 tools: two bodies that overlap, in Check geometry, Messages and Fix i
   await expect(geometry.getByText("The file says its length unit is")).toBeVisible({ timeout: 120_000 });
   await geometry.getByRole("button", { name: "Confirm unit" }).click();
   await page.getByRole("button", { name: "Start setup" }).click();
+  // The setup is there once the server has answered, and opens the analysis type in the Model
+  // workspace then (M22.31): the way back to Prepare starts after that, not before (M22.40).
+  await expect(treeRow(page, "Materials")).toBeVisible();
+  await expect(settings(page).getByRole("region", { name: "Analysis settings", exact: true })).toBeVisible();
   await command(page, "Prepare", "Geometry", "Check geometry");
   await expect(page.locator('tr[data-check="interferences"]')).toBeVisible();
   await picture(page, "check-geometry");
