@@ -21,6 +21,7 @@ import {
   outputsOf,
   PRESET_NAMES,
   type Quantity,
+  rigidBodyModes,
   type RunView,
   type SimulationSpec,
   SOLVER_LABELS,
@@ -297,7 +298,10 @@ export function runMaxima(run: RunView, units: ResultUnits): { label: string; va
   if (result === null) return [];
   const rows: { label: string; value: string }[] = [];
   if (result.frequencies !== undefined && result.frequencies.length > 0) {
-    rows.push({ label: "First frequency", value: `${Number(result.frequencies[0]?.toPrecision(4))} Hz` });
+    // The first mode that deforms the part: a free body's six rigid-body modes come before it (ADR-417).
+    const rigid = rigidBodyModes(result);
+    const label = rigid === 0 ? "First frequency" : `First frequency, mode ${rigid + 1}`;
+    rows.push({ label, value: `${Number(result.frequencies[rigid]?.toPrecision(4))} Hz` });
     return rows;
   }
   // A run of load cases (M21.4, ADR-317) keeps its first load case's summary as its own: its

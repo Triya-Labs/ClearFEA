@@ -281,6 +281,11 @@ describe("what a run changed (M15.3)", () => {
     ]);
     const modal = run({ result: { nodes: 7108, frequencies: [64.8335, 129.5], software: { calculix: "2.21" } } });
     expect(runMaxima(modal, units)).toEqual([{ label: "First frequency", value: "64.83 Hz" }]);
+    // A free body's is its first mode that deforms it, named by its number (M22.33).
+    const free = { frequencies: [-0.0021, 0, 0.0008, 0.001, 0.002, 0.004, 14632.4, 15210], rigidModes: { expected: 6, found: 6 } };
+    expect(runMaxima(run({ result: { nodes: 7108, ...free, software: { calculix: "2.21" } } }), units)).toEqual([
+      { label: "First frequency, mode 7", value: "14630 Hz" },
+    ]);
     expect(runMaxima(run({ status: "failed" }), units)).toEqual([]);
   });
 

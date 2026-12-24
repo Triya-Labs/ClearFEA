@@ -8,9 +8,9 @@ import type { RunView } from "@clearfea/spec";
 import { Play } from "lucide-react";
 import { Button, FloatingCard, PaneFoot, ReadRow } from "../ui";
 import { EmptyState } from "../ui/EmptyState";
+import { localTime } from "../units/time";
 import type { ResultUnits } from "./displayUnits";
 import { meshName, runChanges, runMaxima } from "./runChanges";
-import { utc } from "./RunPanel";
 import { runStatus } from "./spec";
 import "./results.css";
 
@@ -84,7 +84,7 @@ export function RunsPanel({
                   </span>
                 </div>
                 <p className="runs-item-text">
-                  {utc(run.createdAt)}; {meshName(run.spec)}, {(run.mesh.elementCount ?? 0).toLocaleString("en-US")} elements
+                  {localTime(run.createdAt)}; {meshName(run.spec)}, {(run.mesh.elementCount ?? 0).toLocaleString("en-US")} elements
                 </p>
                 {maxima.length > 0 && (
                   // biome-ignore lint/a11y/useSemanticElements: a fieldset would draw a frame; the values are named so that a reader, and a test, finds a run's.

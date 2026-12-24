@@ -4,6 +4,7 @@
 // them. Conversion goes through the units table (convert.ts) only.
 
 import type { Box } from "../viewer/massProperties";
+import { placeWithoutRoundOff } from "../viewer/roundOff";
 import { fromSi } from "./convert";
 import { useSystemUnit } from "./system";
 
@@ -18,7 +19,10 @@ export function useSizeUnits() {
   const lengthOf = (metres: number) => fromSi(metres, length, "length");
   return {
     length: (metres: number) => `${short(lengthOf(metres))} ${length}`,
-    point: (at: readonly number[]) => `${at.map((v) => short(lengthOf(v))).join(", ")} ${length}`,
+    // A coordinate under a millionth of the model's or body's size, or without one of the point's own
+    // largest, is round-off and shown as 0 (M22.33, ADR-417).
+    point: (at: readonly number[], size = Math.max(...at.map(Math.abs))) =>
+      `${placeWithoutRoundOff(at, size).map((v) => short(lengthOf(v))).join(", ")} ${length}`,
     area: (squareMetres: number) => `${short(fromSi(squareMetres, area, "area"))} ${area}`,
     // A volume in the cube of the length unit, as the import's preview and Selection information give it.
     volume: (cubicMetres: number) => `${short(cubicMetres * fromSi(1, length, "length") ** 3)} ${length}³`,

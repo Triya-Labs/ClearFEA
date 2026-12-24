@@ -16,6 +16,7 @@ import {
   ResultQuantityValues,
   resultOfSet,
   type RunView,
+  rigidBodyModes,
   shownSet,
   type SolveResult,
   staticTemperatures,
@@ -440,8 +441,10 @@ export function runOfSet<R extends Pick<RunView, "result">>(run: R, set: number 
  * first (von Mises stress, the displacement when its output requests left the stress out, or
  * the temperature of a thermal run); a thermal run has no
  * displacement, so it is always drawn undeformed. A modal run (M6.2) shows a mode shape, of a
- * mode it found (the first when the choice names another), exaggerated or undeformed: its
- * shape has no true scale. A run of load cases (M21.4) shows a result set it has, the first when
+ * mode it found, exaggerated or undeformed: its shape has no true scale. That is the mode chosen
+ * where the choice is of a mode's shape; a choice of another quantity, which the workbench holds
+ * until a mode is picked, or of a mode the run did not find, shows the first mode after the
+ * rigid-body modes (M22.33, ADR-417), so a free body opens on the first mode that deforms it. A run of load cases (M21.4) shows a result set it has, the first when
  * the choice names another; `run.result` is that set's summary (resultOfSet), whose quantities
  * the choice is held to.
  */
@@ -469,7 +472,8 @@ export function runChoice<
           : "displacement";
   const deformation = thermal ? "undeformed" : modal && choice.deformation === "true" ? "auto" : choice.deformation;
   const modes = run.result?.frequencies?.length ?? 0;
-  const mode = modal && !(Number.isInteger(choice.mode) && choice.mode >= 1 && choice.mode <= modes) ? 1 : choice.mode;
+  const picked = choice.quantity === "modeShape" && Number.isInteger(choice.mode) && choice.mode >= 1 && choice.mode <= modes;
+  const mode = modal && !picked ? rigidBodyModes(run.result) + 1 : choice.mode;
   // Components in a system the run's spec does not have are shown in the global axes (M16.2).
   const keep = choice.components == null || (run.spec.coordinateSystems ?? []).some((c) => c.id === choice.components?.system);
   if (!keep) return { ...choice, quantity, deformation, mode, components: null };

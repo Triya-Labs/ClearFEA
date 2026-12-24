@@ -27,6 +27,7 @@ import { initials } from "../layout/HeaderMenus";
 import { useTabTitle } from "../layout/tabTitle";
 import { saveBlob } from "../saveBlob";
 import { UNIT_SYSTEMS } from "../units/system";
+import { localTime } from "../units/time";
 import { Button, FileButton, HelpMark, PropertyRow } from "../ui";
 import { Loading } from "../ui/Loading";
 import "../home/screens.css";
@@ -473,9 +474,9 @@ function Sessions({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
             <thead>
               <tr>
                 <th>Browser</th>
-                <th>Signed in (UTC)</th>
-                <th>Last active (UTC)</th>
-                <th>Expires (UTC)</th>
+                <th>Signed in</th>
+                <th>Last active</th>
+                <th>Expires</th>
               </tr>
             </thead>
             <tbody>
@@ -485,9 +486,9 @@ function Sessions({ onSignedOut }: { onSignedOut: (notice?: string) => void }) {
                     {session.browser ?? "Unknown browser"}
                     {session.current && <strong> (this browser)</strong>}
                   </td>
-                  <td>{utc(session.createdAt)}</td>
-                  <td>{utc(session.lastActiveAt)}</td>
-                  <td>{utc(session.expiresAt)}</td>
+                  <td>{localTime(session.createdAt)}</td>
+                  <td>{localTime(session.lastActiveAt)}</td>
+                  <td>{localTime(session.expiresAt)}</td>
                 </tr>
               ))}
             </tbody>

@@ -13,7 +13,7 @@
 // files) is one entry with those controls as its parts, each under its own label (ADR-173
 // reading 2). The ribbon draws the parts in the size the command's group has (M25.3).
 
-import type { ColourMap } from "@clearfea/spec";
+import { type ColourMap, rigidBodyModes } from "@clearfea/spec";
 import {
   Blend,
   Camera,
@@ -190,10 +190,11 @@ export const RESULT_COMMANDS: readonly ResultCommand[] = [
             "wide",
             <label className="ribbon-field">
               <span>Mode</span>
-              <select value={choice.mode} onChange={(event) => onChange({ mode: Number(event.target.value) })}>
+              {/* The quantity too: runChoice shows the mode picked only for a choice of a mode's shape (ADR-417). */}
+              <select value={choice.mode} onChange={(event) => onChange({ quantity: "modeShape", mode: Number(event.target.value) })}>
                 {Array.from({ length: run.result?.frequencies?.length ?? 0 }, (_, k) => k + 1).map((mode) => (
                   <option key={mode} value={mode}>
-                    Mode {mode}
+                    {mode <= rigidBodyModes(run.result) ? `Mode ${mode}, rigid body` : `Mode ${mode}`}
                   </option>
                 ))}
               </select>

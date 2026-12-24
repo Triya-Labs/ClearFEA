@@ -174,6 +174,7 @@ import { lineCsv, pathCsv, xyCsv } from "../viewer/resultExport";
 import {
   addProblem,
   curveLabel,
+  curveScale,
   curveUnit,
   curveValue,
   fieldsWanted,
@@ -238,7 +239,7 @@ import { NOT_MOVING, recordGif, recordVideo, STILL_VIDEO_MS, screenshot } from "
 import { type Extreme, type Statistics, statisticsOf } from "../viewer/statistics";
 import { bodyStatistics, type RegionStatistics, surfaceStatistics } from "../viewer/integrals";
 import { type StatisticsLine, statisticsCsv } from "../viewer/resultTables";
-import { rangeScale, withoutRoundOff } from "../viewer/roundOff";
+import { placeWithoutRoundOff, rangeScale, withoutRoundOff } from "../viewer/roundOff";
 import { FAMILY_COLOURS, type ItemSymbols, openItems, symbolsOf, tinted } from "../viewer/symbols";
 import {
   BRITTLE_WARNING,
@@ -613,7 +614,18 @@ export type Contour = {
    * nodal-averaged, and the largest over the model at the integration points beside the largest
    * at the nodes, with the warning on their difference. */
   about: string[];
+  /** The smallest and largest value over every node of the whole part, in SI, as the run's summary
+   * keeps them; null where it keeps none of what is drawn (M22.33, ADR-417). */
+  whole: { min: number; max: number } | null;
 };
+
+/** The smallest and largest value of a quantity over the whole part, inside it as well as on its
+ * surface, from the run's summary table: none for a component in another system than the global
+ * axes, for the safety factor tool's own field, or for a run solved before M21.11. */
+function wholeOf(quantity: Quantity, result: SolveResult | null | undefined): Contour["whole"] {
+  const row = result?.extremes?.find((r) => r.quantity === quantity);
+  return row === undefined ? null : { min: row.min.value, max: row.max.value };
+}
 
 /**
  * The contour of one quantity on a run's surface drawn in `shape`, or a reason it cannot be
@@ -719,6 +731,7 @@ export function contourOf(
     ...scaleNotes,
   ];
   const cap = safety === null ? (name === "safetyFactor" ? SAFETY_FACTOR_CAP : null) : safetyCap(safety);
+  const whole = local === null && safety === null ? wholeOf(display.quantity, display.result) : null;
   return {
     mesh: shape.mesh,
     coordinates,
@@ -732,7 +745,7 @@ export function contourOf(
     modeShape: shape.modeShape,
     exaggeration: shape.exaggeration,
     smallestRed,
-    cap: cap !== null && max >= cap ? cap : null,
+    cap: cap !== null && drawn.max >= cap ? cap : null,
     capWhat: safety?.output === "margin" ? "Margins" : "Factors",
     cut: cut === null ? null : { coordinates: cut.values.map(band), values: cut.values, kept: cut.kept },
     colours: bandColours(legend.colourMap, legend.continuous === true ? CONTINUOUS_COLOURS : legend.bands),
@@ -742,6 +755,7 @@ export function contourOf(
     logScale,
     continuous: legend.continuous === true,
     about,
+    whole,
   };
 }
 
@@ -753,8 +767,10 @@ export function coordinateOf(contour: Contour, value: number): number {
   return contour.smallestRed ? 1 - c : c;
 }
 
-/** A value in SI of the contour's quantity in its display unit, to four significant figures. */
+/** A value in SI of the contour's quantity in its display unit, to four significant figures; one at
+ * the cap of the safety factor as "15 or more", since the field keeps none above it (ADR-054). */
 function shown(contour: Contour, value: number): string {
+  if (contour.cap !== null && value >= contour.cap) return orMore(contour.cap);
   return withUnit(shortNumber(fromSi(value, contour.unit, contour.kind)), contour.unit);
 }
 
@@ -765,6 +781,31 @@ const valueIn = (contour: Contour, value: number): string => shown(contour, valu
  * a log scale, which is there to read the small values, as it is. */
 function cleanText(contour: Contour, value: number): string {
   return shown(contour, contour.logScale ? value : withoutRoundOff(value, rangeScale(contour.drawn)));
+}
+
+/** What a value the cap holds back is written as, wherever it is shown (M22.33, ADR-417). */
+const orMore = (cap: number) => `${cap} or more`;
+
+/**
+ * What the marker of the smallest or largest value drawn is called. The surface drawn may hold
+ * neither end of the whole part's values, which the run's panel gives: the marker then says what it
+ * is the smallest or largest of (M22.33, ADR-417), "Surface min", or with a cut plane or a hidden
+ * body "Drawn min". A difference no one can read, in the fifth figure or in round-off, adds no word.
+ */
+function endName(contour: Contour, which: "min" | "max"): string {
+  const drawn = contour.drawn[which];
+  const whole = contour.whole?.[which] ?? drawn;
+  const same = Math.abs(whole - drawn) <= 1e-5 * rangeScale({ min: whole, max: drawn });
+  if (same || cleanText(contour, whole) === cleanText(contour, drawn)) return which === "min" ? "Min" : "Max";
+  return `${contour.cut === null ? "Surface" : "Drawn"} ${which}`;
+}
+
+/** The legend's note where a marker says so: what the whole part's values run between. */
+function wholeNote(contour: Contour): string[] {
+  const { whole } = contour;
+  if (whole === null || (endName(contour, "min") === "Min" && endName(contour, "max") === "Max")) return [];
+  const of = contour.cut === null ? "the part's surface" : "what is drawn";
+  return [`Colours, min and max are of ${of}; in the whole part values run from ${cleanText(contour, whole.min)} to ${cleanText(contour, whole.max)}`];
 }
 
 /** The value of the contour's quantity at a surface vertex, in its display unit. */
@@ -783,7 +824,7 @@ function extremesOf(contour: Contour): { min: Marker; max: Marker } | null {
     const better = (a: number, b: number) => (which === "min" ? a <= b : a >= b);
     const s = onSurface?.[which];
     const c = onSection?.[which];
-    const label = which === "min" ? "Min" : "Max";
+    const label = endName(contour, which);
     if (c !== undefined && cut !== null && (s === undefined || better(cut.values[c] ?? 0, surface[s] ?? 0))) {
       return { vertex: c, kind: which, text: `${label} ${cleanText(contour, cut.values[c] ?? 0)}`, onSection: true };
     }
@@ -842,7 +883,9 @@ function Probes({
   onClear: () => void;
 }) {
   const where = (vertex: number) =>
-    [0, 1, 2].map((axis) => shortNumber(fromSi(positions[vertex * 3 + axis] ?? 0, lengthUnit, "length"))).join(", ");
+    placeWithoutRoundOff([0, 1, 2].map((axis) => positions[vertex * 3 + axis] ?? 0), diagonal(positions))
+      .map((c) => shortNumber(fromSi(c, lengthUnit, "length")))
+      .join(", ");
   // With the tool off and nothing probed there is nothing to say (M25.1).
   if (probes.length === 0 && !on) return null;
   return (
@@ -872,7 +915,7 @@ function Probes({
 /** What a contour's legend says: its title, one row per band from the largest value down, and
  * notes on the safety factor's cap and the shape drawn. The viewer and report figures (M7.2)
  * both draw it. With continuous colours (M21.11) a row's swatch runs through `gradient`, its
- * colours from the row's bottom to its top. */
+ * colours from the row's bottom to its top. Where every value drawn is the same, one row says it. */
 export type LegendContent = { title: string; rows: { colour: string; text: string; gradient?: string[] }[]; notes: string[] };
 
 export function legendOf(contour: Contour): LegendContent {
@@ -882,8 +925,15 @@ export function legendOf(contour: Contour): LegendContent {
   // The end of a scale that spans the values drawn may be round-off (M22.26); a fixed range is as set.
   const ends = { min: contour.edges[0] ?? 0, max: contour.edges[bands] ?? 0 };
   const scale = contour.logScale || contour.fixed !== null ? undefined : rangeScale(ends);
-  const edge = (k: number) => shortNumber(withoutRoundOff(contour.edges[k] ?? 0, scale));
-  const rows = Array.from({ length: bands }, (_, k) => bands - 1 - k).map((k) => {
+  // The top of a scale that ends at the safety factor's cap stands for every factor above it.
+  const capped = (value: number) => contour.cap !== null && Math.abs(value - contour.cap) <= 1e-6 * contour.cap;
+  const edge = (k: number) => {
+    const value = contour.edges[k] ?? 0;
+    return k === bands && capped(value) ? orMore(contour.cap ?? 0) : shortNumber(withoutRoundOff(value, scale));
+  };
+  // One value everywhere, as a part whose every factor is at the cap: one row, in the colour drawn.
+  const uniform = contour.fixed === null && !(contour.span.max > contour.span.min);
+  const rows = uniform ? [{ colour: colourAt(coordinateOf(contour, contour.span.max)), text: edge(bands) }] : Array.from({ length: bands }, (_, k) => bands - 1 - k).map((k) => {
     const text = `${edge(k)} to ${edge(k + 1)}`;
     if (!contour.continuous) return { colour: contour.colours[contour.smallestRed ? bands - 1 - k : k] ?? "", text };
     const gradient = [0, 0.25, 0.5, 0.75, 1].map((f) => {
@@ -892,8 +942,8 @@ export function legendOf(contour: Contour): LegendContent {
     });
     return { colour: gradient[2] ?? "", text, gradient };
   });
-  const notes: string[] = [...contour.about];
-  if (contour.cap !== null) notes.push(`${contour.capWhat ?? "Factors"} of ${contour.cap} and more are shown as ${contour.cap}`);
+  const notes: string[] = [...contour.about, ...wholeNote(contour)];
+  if (contour.cap !== null) notes.push(`${contour.capWhat ?? "Factors"} of ${contour.cap} and more are not told apart`);
   if (contour.fixed !== null) {
     const { min, max } = contour.drawn;
     const beyond = min < contour.fixed.min || max > contour.fixed.max;
@@ -1201,7 +1251,8 @@ function StatisticsPanel({
   const bodyName = (tag: number) => bodyLabels.get(tag) ?? `Body ${tag}`;
   const overName = over.kind === "drawn" ? "What is drawn" : over.kind === "body" ? bodyName(over.tag) : `Face ${over.tag}`;
   const metres = (p: readonly number[]) => p.map((v) => fromSi(v, lengthUnit, "length"));
-  const at = (position: readonly number[]) => `at (${metres(position).map(shortNumber).join(", ")}) ${lengthUnit}`;
+  const size = diagonal(contour.mesh.positions);
+  const at = (position: readonly number[]) => `at (${metres(placeWithoutRoundOff(position, size)).map(shortNumber).join(", ")}) ${lengthUnit}`;
   const where = (extreme: Extreme) => {
     const on = extreme.onSection ? "on the section" : extreme.body !== null && bodyLabels.size > 1 ? `on ${bodyName(extreme.body)}` : null;
     return `${at(extreme.position)}${on === null ? "" : `, ${on}`}`;
@@ -3235,19 +3286,23 @@ export function Viewer({
       }
       return seen.get(id) ?? null;
     };
-    return xyCurves.map((curve) => ({
-      key: curve.id,
-      label: curveLabel(curve, (id) => supportNames.get(id) ?? id, xyLengthUnit),
-      unit: curveUnit(curve, xyUnits, xyLengthUnit),
-      values: xyAxis.points.map((point) => {
+    // Each set's reactions are its own summary's; the first set's are the run's own.
+    const summaries = xyAxis.points.map((point) => (xyAxis.kind === "sets" ? (sets.find((s) => s.set === point.key)?.result ?? null) : runResult));
+    return xyCurves.map((curve) => {
+      const shownValues = xyAxis.points.map((point, k) => {
         const values = curve.source.kind === "reaction" || curve.quantity === null ? null : valuesAt(point.key, curve.quantity, curve.components);
         if (values === undefined) return undefined;
-        // Each set's reactions are its own summary's; the first set's are the run's own.
-        const summary = xyAxis.kind === "sets" ? (sets.find((s) => s.set === point.key)?.result ?? null) : runResult;
-        const value = curveValue(curve, values, summary, surface);
+        const value = curveValue(curve, values, summaries[k] ?? null, surface);
         return value === null ? null : shownValue(curve, value, xyUnits, xyLengthUnit);
-      }),
-    }));
+      });
+      return {
+        key: curve.id,
+        label: curveLabel(curve, (id) => supportNames.get(id) ?? id, xyLengthUnit),
+        unit: curveUnit(curve, xyUnits, xyLengthUnit),
+        values: shownValues,
+        scale: curveScale(curve, shownValues, summaries, xyUnits),
+      };
+    });
   }, [xyOpen, xyAxis, model, runSpec, runResult, set, setFields.fields, xyCurves, supportNames, xyUnits, xyLengthUnit]);
   const xyStatus = (() => {
     if (setFields.problem !== null) return setFields.problem;

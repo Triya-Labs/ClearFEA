@@ -19,7 +19,6 @@ import { acceptMappingReport, keepMappingReport, readMappingReport } from "../ap
 import { fetchPreparationTopology } from "../api/preparations";
 import type { ApiResult } from "../api/request";
 import { useOwnSettings } from "../layout/SettingsPanel";
-import { utc } from "../setup/RunPanel";
 import { Button, FloatingCard, Group, Notice, PaneFoot, PropertyRow, ReadRow } from "../ui";
 import { Lines } from "./parts";
 import { StepOutcome } from "./PrepareJob";
@@ -40,6 +39,7 @@ import {
   unanswered,
 } from "./preparations";
 import { heldProps, useHeld } from "../session/held";
+import { localTime } from "../units/time";
 
 /** What a click on an item shows in the viewer, on the new preparation. */
 export interface Highlight {
@@ -281,7 +281,7 @@ export function PreparationPanel({
           {counts(row) || "…"}
         </ReadRow>
         <ReadRow name="Made" figures>
-          {utc(row.createdAt)}
+          {localTime(row.createdAt)}
         </ReadRow>
         <ReadRow name="Set up on it">{row.simulations.length === 0 ? "No simulation" : row.simulations.join(", ")}</ReadRow>
       </Group>

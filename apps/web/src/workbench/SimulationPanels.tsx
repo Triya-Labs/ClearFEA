@@ -10,10 +10,10 @@ import { Button, FloatingCard, Group, Notice, PaneFoot, PropertyRow, RowText, Se
 import "../setup/model.css";
 import type { ApiResult } from "../api/request";
 import { createSimulation, renameSimulation } from "../api/simulations";
-import { utc } from "../setup/RunPanel";
 import { EmptyState } from "../ui/EmptyState";
 import { FlaskConical } from "lucide-react";
 import { HeldFields } from "../session/HeldFields";
+import { localTime } from "../units/time";
 
 /** The name a new simulation is offered: the next "Simulation n" not taken. */
 export function nextSimulationName(simulations: readonly SimulationView[]): string {
@@ -265,7 +265,7 @@ export function SimulationPanel({
           <RowText>{analysisKinds[analysis]}</RowText>
         </PropertyRow>
         <PropertyRow name="Created">
-          <RowText figures>{utc(simulation.createdAt)}</RowText>
+          <RowText figures>{localTime(simulation.createdAt)}</RowText>
         </PropertyRow>
       </Group>
       {problem && <Notice kind="error">{problem}</Notice>}
