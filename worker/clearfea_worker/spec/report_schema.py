@@ -198,7 +198,7 @@ class ReportBrandingResponse(BaseModel):
 
 type ReportFigureKind = Literal["support", "load", "view", "line"]
 """
-What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results) or, under an item that begins with auto-, one of the plots drawn of the run's main quantities when the report picks no saved view (M25.9, ADR-356; automaticPlots in packages/spec/src/reportOptions.ts), or the graph of one classification line of the simulation's setup linearised on the run (M21.1, ADR-286).
+What a report figure shows (M7.2): one support or one load of the run's setup, drawn on the geometry with its faces picked out, one saved view of the simulation drawn as saved (a result plot, or the geometry for a view saved without results) or, under an item that begins with auto-, one of the plots drawn of the run's main quantities when the report picks no saved view (M25.9, ADR-356; automaticPlots in packages/spec/src/reportOptions.ts), or the graph of one classification line of the simulation's setup linearised on the run (M21.1, ADR-286) or, under the item auto-locations, all of the setup's classification lines drawn on the model where they are (M22.19, ADR-399).
 """
 
 
@@ -348,6 +348,28 @@ class ReportLineRatio(BaseModel):
     ratio: float
 
 
+class ReportLineSet(BaseModel):
+    """
+    A classification line read on one load case or combination of a run of load cases (M22.19, ADR-399): set is its number among the run's result sets, from 1. The membrane stress and the membrane plus bending stress at the line's start and end are the equivalent stress its method's limits read (von Mises for asme, Tresca for en), in Pa, with the ratios to the limits entered; all four are absent, and problem says why, where the line could not be read on it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    set: Annotated[int, Field(ge=1, le=20)]
+    membrane: Annotated[float | None, Field(ge=0.0)] = None
+    membrane_bending_start: Annotated[float | None, Field(alias="membraneBendingStart", ge=0.0)] = (
+        None
+    )
+    membrane_bending_end: Annotated[float | None, Field(alias="membraneBendingEnd", ge=0.0)] = None
+    ratios: Annotated[list[ReportLineRatio] | None, Field(max_length=2)] = None
+    problem: Annotated[str | None, Field(max_length=1000)]
+    """
+    Why the line could not be read on this load case or combination; null when it was.
+    """
+
+
 type ReportVector = Annotated[list[float], Field(max_length=3, min_length=3)]
 
 
@@ -356,7 +378,7 @@ type Warning = Annotated[str, Field(max_length=1000, min_length=1)]
 
 class ReportLine(BaseModel):
     """
-    A classification line of the simulation's setup as the report prints it (SPEC 11.4, 12.2 section 17; M21.1, ADR-286), made in the browser. The definition (ends in m, method, the frame's coordinate system, categories, strengths in Pa) is the setup's; the results (frame axes in global axes, thickness, rows, ratios, warnings) are the browser's linearisation of the run's nodal-averaged stress, present when it read the line; problem says why it could not.
+    A classification line of the simulation's setup as the report prints it (SPEC 11.4, 12.2 section 17; M21.1, ADR-286), made in the browser. The definition (ends in m, method, the frame's coordinate system, categories, strengths in Pa) is the setup's; the results (frame axes in global axes, thickness, rows, ratios, warnings) are the browser's linearisation of the run's nodal-averaged stress, present when it read the line; problem says why it could not. On a run of load cases (M22.19, ADR-399) sets holds the line read on every load case and combination, and set names the one the results are of, the one with the largest membrane plus bending stress; both are absent for a run of one result, and in a request made before them, whose results are of the first load case.
     """
 
     model_config = ConfigDict(
@@ -405,6 +427,14 @@ class ReportLine(BaseModel):
     rows: Annotated[list[ReportLineRow] | None, Field(max_length=10, min_length=10)] = None
     ratios: Annotated[list[ReportLineRatio] | None, Field(max_length=2)] = None
     warnings: Annotated[list[Warning] | None, Field(max_length=20)] = None
+    set: Annotated[int | None, Field(ge=1, le=20)] = None
+    """
+    The result set the frame, thickness, rows, ratios and warnings are of, from 1.
+    """
+    sets: list[ReportLineSet] | None = None
+    """
+    One to a load case or combination of the run, each at most once (the API holds them to the run's).
+    """
 
 
 class ReportRequest(BaseModel):

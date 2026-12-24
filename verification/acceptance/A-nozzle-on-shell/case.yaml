@@ -27,8 +27,8 @@ mesh:
 # comparisons are in hand_checks.md; they are not graded here.
 checks:
   # Lamé, closed ends, at the outside: σθ = 2 p ri² / (ro² − ri²), σx = σθ / 2, σr = 0.
-  # 3 percent because both tiers put one quadratic element through the 10 mm wall, which
-  # reads the outside hoop stress about 2.4 percent low (model.md); M9.5 refines the wall.
+  # 3 percent because the piping load pushes the shell slightly out of round, which Lamé does
+  # not hold: the outside hoop stress is about 1.5 percent low on every mesh (hand_checks.md, 3).
   - name: Membrane von Mises at the shell outside, under the shell, 450 mm past the nozzle
     quantity: vonMises
     face: shell-outside
