@@ -563,6 +563,30 @@ describe("the tick, the table, the card and the pane's foot", () => {
     render(<ui.FloatingCard label="Probes">list</ui.FloatingCard>);
     expect(screen.getByRole("region", { name: "Probes" })).toBeTruthy();
   });
+
+  it("a press on a button of the foot leaves the field on the click, so that the foot does not move from under it (M24.38)", () => {
+    const left = vi.fn();
+    const pressed = vi.fn();
+    render(
+      <>
+        <input aria-label="Stop limit" onBlur={left} />
+        <ui.PaneFoot note="Saved">
+          <ui.Button onClick={() => pressed(left.mock.calls.length)}>Run</ui.Button>
+        </ui.PaneFoot>
+      </>,
+    );
+    const button = screen.getByRole("button", { name: "Run" });
+    screen.getByLabelText("Stop limit").focus();
+    // False: the browser is told not to move the focus on the press.
+    expect(fireEvent.mouseDown(button)).toBe(false);
+    expect(left).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(button);
+    // The field is left before the button does its work.
+    expect(pressed).toHaveBeenCalledExactlyOnceWith(1);
+    // The words beside the buttons can still be marked with the mouse.
+    expect(fireEvent.mouseDown(screen.getByText("Saved"))).toBe(true);
+  });
 });
 
 describe("the notice, the slider and the texts of a group and of a card (M25.4)", () => {
