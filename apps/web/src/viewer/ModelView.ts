@@ -23,7 +23,7 @@
 // whole bodies (a face's body, painted all at once), faces, the geometry's edges, or its
 // vertices, drawn as dots where the edges end. With box select on (M19.11b, ADR-200) a left drag
 // draws a box instead of orbiting, and the box takes what boxSelect.ts says it takes; a click with
-// Shift adds and with Ctrl removes, and a right click without a drag lists what lies under the
+// Shift adds and any other toggles, and a right click without a drag lists what lies under the
 // pointer, front to back, for select other. The symbols of the setup's supports and loads (M22.22,
 // ADR-401) are a layer of their own, symbolLayer.ts, which is given the camera before each frame.
 
@@ -79,6 +79,7 @@ import {
   boxOf,
   boxVertices,
   changeOf,
+  clickAdds,
   edgesUnder,
   facesInBox,
   facesUnder,
@@ -96,6 +97,7 @@ import {
   type Cover,
   clearOfCover,
   coveredSides,
+  everythingOver,
   type Fit,
   fitWithin,
   freeSpace,
@@ -141,8 +143,9 @@ export type ModelViewOptions = {
   pixelRatio?: number;
   background?: string;
   /** What stands over the canvas now: the results legend and the tool strip (M25.7b), and the
-   * cards the tools open (M22.29). Fit and reset view frame the model clear of them, and a
-   * marker's label stands on the side of its dot where none of them hides it. */
+   * cards the tools open (M22.29), which fit and reset view frame the model clear of, and the
+   * small things at its edges. A marker's label and a load's or support's name stand where none of
+   * them hides it (M22.37). */
   cover?: () => Cover;
 };
 
@@ -294,8 +297,8 @@ export type ModelViewEvents = {
    * there is none. */
   onHover: (tag: number | null) => void;
   /** A body, face, edge or vertex was clicked (not dragged), as the pick mode says: with Shift
-   * to add it, with Ctrl (Command on a Mac) to remove it, otherwise (no `how`) to toggle it. */
-  onPick: (tag: number, how?: Exclude<SelectionChange, "replace">) => void;
+   * to add it, otherwise (no `how`), with Ctrl or without, to toggle it (M22.37). */
+  onPick: (tag: number, how?: "add") => void;
   /** With box select on, a box was dragged (M19.11b): what it takes, and what to do with the selection. */
   onBox?: (tags: number[], how: SelectionChange) => void;
   /** A right click without a drag while picking (M19.11b): where, in CSS pixels from the canvas's
@@ -420,6 +423,8 @@ export class ModelView {
   private readonly boxShown: HTMLDivElement;
   /** Where the right button went down, to tell a right click from a right drag. */
   private rightAt: { x: number; y: number } | null = null;
+  /** The press going on opened the right click's menu, as Ctrl with a click does on a Mac: it picks nothing. */
+  private menuOpened = false;
   /** Where the pointer is, and whether the person holds the camera: a drag or a turn of the wheel. */
   private pointerAt = { x: 0, y: 0 };
   private steering = false;
@@ -660,6 +665,8 @@ export class ModelView {
    * model it still leaves clear.
    */
   cardsChanged(grown = false): void {
+    // The labels keep clear of the cards wherever the model stays (M22.37).
+    this.requestRender();
     if (grown) {
       if (!this.autoFraming.mayFrameAgain && this.autoFraming.own === null) return;
       if (!this.hidden(MOST_HIDDEN.framed)) return;
@@ -2012,7 +2019,10 @@ export class ModelView {
       this.frame = 0;
       this.render();
       this.placeMarkers();
-      this.symbols.placeLabels(this.camera, this.container.clientWidth, this.container.clientHeight, this.shownNow());
+      if (!this.symbols.empty) {
+        const { clientWidth: width, clientHeight: height } = this.container;
+        this.symbols.placeLabels(this.camera, width, height, this.shownNow(), everythingOver(this.cover()));
+      }
       if (this.cameraListeners.size > 0) {
         const basis = this.basis();
         for (const listener of this.cameraListeners) listener(basis);
@@ -2028,8 +2038,8 @@ export class ModelView {
   /** Moves each marker's element over its vertex as drawn now; hides it behind the camera.
    * A label that would overlap one placed before it moves below or above its dot instead
    * (./labels.ts), so the minimum and maximum stay readable where they lie close together, and one
-   * that would be cut at the right of the picture, or lie under the tool strip or a card there
-   * (M22.29), stands at the left of its dot. */
+   * that would be cut at the right of the picture, or lie under the tool strip, a card (M22.29) or
+   * the view cube (M22.37) there, stands at the left of its dot. */
   private placeMarkers(): void {
     const shown: { element: HTMLElement; at: { x: number; y: number } }[] = [];
     for (const { marker, element } of this.markers) {
@@ -2041,8 +2051,7 @@ export class ModelView {
       shown.push({ element, at });
     }
     if (shown.length === 0) return;
-    const { legend, strip, cards } = this.cover();
-    const over = [legend, strip, ...cards].filter((box) => box !== null);
+    const over = everythingOver(this.cover());
     const placed: LabelBox[] = [];
     for (const { element, at } of shown.sort((a, b) => a.at.y - b.at.y)) {
       const label = element.firstElementChild;
@@ -2053,7 +2062,7 @@ export class ModelView {
       const beside = over.filter((box) => !meets(box, { left: at.x, right: at.x, top: at.y, bottom: at.y }));
       const row = { top: at.y - LABEL_RISE, bottom: at.y - LABEL_RISE + height };
       const aside = labelAside(at.x, width, this.container.clientWidth, (left, right) => beside.some((box) => meets(box, { left, right, ...row })));
-      const box = placeLabel(placed, at.x + aside, at.y, width, height, LABEL_RISE, 8, 4);
+      const box = placeLabel([...beside, ...placed], at.x + aside, at.y, width, height, LABEL_RISE, 8, 4);
       label.style.left = `${aside}px`;
       label.style.top = `${box.top - at.y}px`;
       placed.push(box);
@@ -2254,6 +2263,7 @@ export class ModelView {
     this.pointerAt = { x: event.clientX, y: event.clientY };
     this.pressedAt = event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
     this.rightAt = event.button === 2 ? { x: event.clientX, y: event.clientY } : null;
+    this.menuOpened = false;
     // A finger still orbits: a box is drawn with a mouse or a pen.
     this.boxStart = this.boxing && this.picking && event.button === 0 && event.pointerType !== "touch" ? this.pressedAt : null;
   };
@@ -2342,6 +2352,7 @@ export class ModelView {
     // Some systems send the menu as the button goes down, others as it comes up after a drag.
     if (start !== null && Math.hypot(event.clientX - start.x, event.clientY - start.y) > CLICK_SLOP_PX) return;
     const [x, y] = this.onCanvas(event.clientX, event.clientY);
+    this.menuOpened = true;
     this.events.onMenu({ x, y, under: this.under(event) });
   };
 
@@ -2358,8 +2369,8 @@ export class ModelView {
       this.events.onBox?.(this.boxTags(rect, kind), changeOf(event));
       return;
     }
-    const how = changeOf(event);
-    const change = how === "replace" ? undefined : how;
+    if (this.menuOpened) return;
+    const change = clickAdds(event) ? "add" : undefined;
     if (this.mode === "edges") {
       const edge = this.edgeAt(event);
       this.setHoveredEdge(edge);

@@ -3,7 +3,7 @@
 // and a report figure's take the same places.
 
 import { describe, expect, it } from "vitest";
-import { type LabelBox, placeLabel } from "../src/viewer/labels";
+import { type LabelBox, movedClear, placeLabel } from "../src/viewer/labels";
 
 const label = (placed: readonly LabelBox[], y = 100) => placeLabel(placed, 50, y, 80, 20, 24, 8, 4);
 
@@ -29,5 +29,34 @@ describe("a label beside its point", () => {
     const tops = placed.map((b) => b.top);
     expect(tops).toEqual([...tops].sort((a, b) => a - b));
     expect(new Set(tops).size).toBe(4);
+  });
+});
+
+// The tools at the right of the viewer in a 1280 x 720 window (644 x 530): the view cube with the
+// home button beside it, and the strip under it (M22.37).
+describe("a label moved clear of what stands over the viewer", () => {
+  const box = (left: number, top: number, right: number, bottom: number): LabelBox => ({ left, top, right, bottom });
+  const [CUBE, HOME, STRIP] = [box(582, 4, 634, 56), box(562, 26, 584, 48), box(590, 76, 632, 336)];
+  const over = [CUBE, HOME, STRIP];
+  const clear = (label: LabelBox) => movedClear(label, over, 644, 530);
+
+  it("stays where nothing covers it", () => {
+    expect(clear(box(400, 100, 500, 120))).toEqual(box(400, 100, 500, 120));
+  });
+
+  it("goes the shortest way that leaves it whole in the picture", () => {
+    // Beside the strip: 14 pixels to the left, where up and down are further and the right is cut.
+    expect(clear(box(500, 200, 600, 220))).toEqual(box(486, 200, 586, 220));
+    // Low on the strip: down past its end is nearer.
+    expect(clear(box(540, 325, 640, 345))).toEqual(box(540, 340, 640, 360));
+  });
+
+  it("goes past all of them, not from under one to under the next", () => {
+    const moved = clear(box(540, 30, 640, 50));
+    expect(moved).toEqual(box(458, 30, 558, 50));
+  });
+
+  it("is nowhere where every way leaves the picture", () => {
+    expect(movedClear(box(10, 10, 100, 30), [box(0, 0, 200, 100)], 200, 100)).toBeNull();
   });
 });

@@ -974,7 +974,9 @@ describe("legend control and statistics (M17.1)", () => {
       await screen.findByLabelText("Statistics");
       const view = scene.instances[0];
       await vi.waitFor(() => expect(view?.cardsChanged).toBe(1));
-      expect(view?.cover?.()).toEqual({ legend: expect.anything(), strip: expect.anything(), cards: [expect.anything()] });
+      expect(view?.cover?.()).toEqual({ legend: expect.anything(), strip: expect.anything(), cards: [expect.anything()], edges: expect.anything() });
+      // No label is written under the cube's six faces, the home button beside it or the axes (M22.37).
+      expect(view?.cover?.().edges.length).toBeGreaterThanOrEqual(8);
       fireEvent.click(screen.getByRole("button", { name: "Close the statistics" }));
       expect(view?.cardsChanged).toBe(2);
       expect(view?.cover?.().cards).toEqual([]);
@@ -2536,6 +2538,24 @@ describe("selection filter (M19.11a)", () => {
     expect(screen.getByRole("region", { name: "Selection information" }).textContent).toContain("1 body, 100000 mm³ in all");
   });
 
+  it("gives the radius of a cylinder selected, as Measure does, and none of a flat face (M22.37)", async () => {
+    const radii = { ...topology, faces: topology.faces.map((face) => (face.tag === 7 ? { ...face, radius: 0.00535 } : face)) };
+    serve({ ...routes, "/api/geometries/g1/topology": { status: 200, json: radii } });
+    render(<Picking />);
+    await screen.findByText(/Click a face/);
+    const view = scene.instances[0];
+    fireEvent.keyDown(window, { key: "i", code: "KeyI" });
+    const rows = () => within(screen.getByRole("region", { name: "Selection information" })).getAllByRole("row").map((row) => [...row.children].map((cell) => cell.textContent));
+    act(() => view?.events.onPick(3));
+    expect(rows()).toEqual([["Face", "Type", "Area (mm²)"], ["3", "plane", "5000"]]);
+    act(() => view?.events.onPick(7));
+    expect(rows()).toEqual([
+      ["Face", "Type", "Radius (mm)", "Area (mm²)"],
+      ["3", "plane", "–", "5000"],
+      ["7", "cylinder", "5.35", "5000"],
+    ]);
+  });
+
   it("keeps faces in force for a panel that takes faces only, whatever was chosen, and greys the rest with the reason", async () => {
     serve(routes);
     render(<Picking takes={["faces"]} start="edges" />);
@@ -2615,10 +2635,10 @@ describe("selection filter (M19.11a)", () => {
     expect(view?.selections.at(-1)?.sort()).toEqual([3, 7]);
     act(() => view?.events.onBox?.([7, 9], "remove"));
     expect(view?.selections.at(-1)).toEqual([3]);
-    // A click with Shift adds and with Ctrl removes, where a plain click toggles.
+    // A click with Shift adds, where a plain click, or one with Ctrl, toggles.
     act(() => view?.events.onPick(3, "add"));
     expect(view?.selections.at(-1)).toEqual([3]);
-    act(() => view?.events.onPick(3, "remove"));
+    act(() => view?.events.onPick(3));
     expect(view?.selections.at(-1)).toEqual([]);
     // In the edge filter a box changes the edges' selection alone.
     fireEvent.keyDown(window, { key: "3", code: "Digit3" });

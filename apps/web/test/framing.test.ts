@@ -145,12 +145,12 @@ describe("the space the open cards leave the model", () => {
   const box = (left: number, top: number, right: number, bottom: number): LabelBox => ({ left, top, right, bottom });
   const legend = box(12, 16, 217, 314);
   const strip = box(590, 76, 632, 336);
-  const beside = besideCover(coveredSides({ legend, strip, cards: [] }, width), width, height);
+  const beside = besideCover(coveredSides({ legend, strip }, width), width, height);
   const meet = (a: LabelBox, b: LabelBox) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
   it("takes the legend's and the strip's width with the gap beside each, and nothing without a legend", () => {
-    expect(coveredSides({ legend, strip, cards: [] }, width)).toEqual({ left: 229, right: 66 });
-    expect(coveredSides({ legend: null, strip, cards: [] }, width)).toEqual({ left: 0, right: 0 });
+    expect(coveredSides({ legend, strip }, width)).toEqual({ left: 229, right: 66 });
+    expect(coveredSides({ legend: null, strip }, width)).toEqual({ left: 0, right: 0 });
     expect(coveredSides(NO_COVER, width)).toEqual({ left: 0, right: 0 });
     expect(beside).toEqual(box(229, 0, 578, height));
   });
