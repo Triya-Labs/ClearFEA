@@ -50,5 +50,12 @@ export function useProjectContents(projectId: string, onSignedOut: (problem: str
     setState((was) => (was.kind === "loaded" ? { ...was, simulations: put(was.simulations, simulation) } : was));
   }, []);
 
-  return { state, putGeometry, putSimulation };
+  /** Changes what the list holds of a simulation, and leaves the rest of the entry as it is by then. */
+  const changeSimulation = useCallback((id: string, changes: Partial<Pick<SimulationView, "name" | "spec">>) => {
+    setState((was) =>
+      was.kind === "loaded" ? { ...was, simulations: was.simulations.map((s) => (s.id === id ? { ...s, ...changes } : s)) } : was,
+    );
+  }, []);
+
+  return { state, putGeometry, putSimulation, changeSimulation };
 }

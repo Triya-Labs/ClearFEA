@@ -2281,7 +2281,7 @@ describe("run", () => {
     expect(estimate.getByTestId("estimate-solver-time").textContent).toBe("about 3 s");
     expect(settings().queryByRole("combobox", { name: "Machine size" })).toBeNull();
     // The default stop limit: three times the estimate, but never under a minute (M8.3, M24.34).
-    expect((settings().getByRole("spinbutton", { name: "Stop limit" }) as HTMLInputElement).value).toBe("3");
+    expect((settings().getByRole("textbox", { name: "Stop limit" }) as HTMLInputElement).value).toBe("3");
     expect(settings().getByTestId("stop-limit-hint").textContent).toBe(
       "The run is stopped if it is still solving after 1:00, and the time it used counts as solver time used.",
     );
@@ -3018,7 +3018,7 @@ describe("run", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     await settings().findByRole("region", { name: "Estimate" });
-    const limit = settings().getByRole("spinbutton", { name: "Stop limit" });
+    const limit = settings().getByRole("textbox", { name: "Stop limit" });
     const hint = settings().getByTestId("stop-limit-hint");
     expect(hint.textContent).toBe("The run is stopped if it is still solving after 5:36, and the time it used counts as solver time used.");
     const button = settings().getByRole("button", { name: "Run" });
@@ -3032,6 +3032,40 @@ describe("run", () => {
     expect(settings().queryByText("Enter a multiplier from 0.25 to 20.")).toBeNull();
     expect(hint.textContent).toBe("The run is stopped if it is still solving after 2:48, and the time it used counts as solver time used.");
     expect(button).toHaveProperty("disabled", false);
+    fireEvent.click(button);
+    expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
+    const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ stopMultiplier: 1.5 });
+  });
+
+  it("reads a decimal comma in the stop limit, and refuses one that could mark thousands (M24.38)", async () => {
+    const slow: RunEstimate = { ...ESTIMATE, seconds: 112 };
+    const fetchMock = serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "GET /api/simulations/s1/estimate?solver=pastix&analysis=linear_static": { status: 200, json: { estimate: slow } },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    await settings().findByRole("region", { name: "Estimate" });
+    const limit = settings().getByRole("textbox", { name: "Stop limit" }) as HTMLInputElement;
+    // Not the browser's number box, which drops a comma in English and makes 1,5 into 15.
+    expect(limit.type).toBe("text");
+    const button = settings().getByRole("button", { name: "Run" });
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    fireEvent.change(limit, { target: { value: "1,250" } });
+    expect(
+      settings().getByText("1,250 can be read two ways. Type 1250 if the comma marks thousands, or 1.250 if it marks decimals."),
+    ).toBeTruthy();
+    expect(button).toHaveProperty("disabled", true);
+    fireEvent.change(limit, { target: { value: "1,5" } });
+    expect(settings().getByText("= 1.5")).toBeTruthy();
+    expect(settings().getByTestId("stops-after").textContent).toBe("2 min 48 s");
+    fireEvent.blur(limit);
+    expect(limit.value).toBe("1.5");
     fireEvent.click(button);
     expect(await settings().findByText("Waiting for the solver…")).toBeTruthy();
     const post = fetchMock.mock.calls.find(([path, init]) => path === "/api/simulations/s1/runs" && init?.method === "POST");
@@ -3063,7 +3097,7 @@ describe("run", () => {
     expect(settings().getByTestId("stop-limit-hint").textContent).toBe(
       "The run is stopped if it is still solving after 2:00, the stop time of its lane; the time it used then does not count.",
     );
-    const limit = settings().getByRole("spinbutton", { name: "Stop limit" });
+    const limit = settings().getByRole("textbox", { name: "Stop limit" });
     fireEvent.change(limit, { target: { value: "2" } });
     expect(estimate.getByTestId("stops-after").textContent).toBe("1 min 40 s");
     await waitFor(() => expect(settings().getByRole("button", { name: "Run" })).toHaveProperty("disabled", false));
@@ -5138,6 +5172,8 @@ describe("modal analysis (M6.1)", () => {
     pressEnter();
     await waitFor(() => expect(sent.at(-1)?.analysis).toBe("modal"));
     expect(sent.at(-1)?.modes).toBe(10);
+    // PaStiX, which the setup named, is not for a modal analysis: it names none, and SPOOLES solves it (M22.28).
+    expect(sent.at(-1)).not.toHaveProperty("solver");
     expect((settings().getByLabelText("Number of modes") as HTMLInputElement).value).toBe("10");
     // The pressure stays, marked as having no effect; the support still holds the body.
     expect(tree().getByRole("button", { name: "Top, has a problem" })).toBeTruthy();
@@ -5152,6 +5188,124 @@ describe("modal analysis (M6.1)", () => {
     pressEnter();
     await waitFor(() => expect(sent.at(-1)?.loads).toEqual([]));
     expect(tree().queryByRole("button", { name: /^Loads,/ })).toBeNull();
+  });
+
+  it("chooses SPOOLES for a modal analysis with no error to answer, and PaStiX again after it (M22.28)", async () => {
+    const { sent, route } = saves();
+    const estimates = ["steady_thermal", "linear_static"].map((analysis): [string, Route] => [
+      `GET /api/simulations/s1/estimate?solver=pastix&analysis=${analysis}`,
+      { status: 200, json: { estimate: ESTIMATE } },
+    ]);
+    serve(
+      routes([simulation({ ...modalSpec, analysis: "linear_static", solver: "pastix" })], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "GET /api/simulations/s1/estimate?solver=spooles&analysis=modal&modes=4": { status: 200, json: { estimate: { ...ESTIMATE, solver: "spooles" } } },
+        ...Object.fromEntries(estimates),
+        "PUT /api/simulations/s1/spec": route,
+      }),
+    );
+    render(<App />);
+    const solver = async () => {
+      fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
+      return (await settings().findByRole("combobox", { name: "Equation solver" })) as HTMLSelectElement;
+    };
+    const analysis = (type: string) => {
+      fireEvent.click(tree().getByRole("button", { name: /^Analysis settings,/ }));
+      choose("Analysis type", type);
+    };
+    await screen.findByRole("button", { name: /^Solver,/ });
+    analysis("Modal");
+    expect((await solver()).value).toBe("spooles");
+    expect(settings().getByTestId("run-errors").textContent).toBe("0");
+    expect(settings().queryByText(/PaStiX is not used for modal analysis/)).toBeNull();
+    await waitFor(() => expect(sent.at(-1)?.analysis).toBe("modal"));
+    expect(sent.at(-1)).not.toHaveProperty("solver");
+
+    analysis("Steady-state thermal");
+    expect((await solver()).value).toBe("pastix");
+    await waitFor(() => expect(sent.at(-1)).toMatchObject({ analysis: "steady_thermal", solver: "pastix" }));
+
+    // SPOOLES picked by hand stays, through a modal analysis and back.
+    analysis("Linear static");
+    fireEvent.change(await solver(), { target: { value: "spooles" } });
+    analysis("Modal");
+    expect((await solver()).value).toBe("spooles");
+    await waitFor(() => expect(sent.at(-1)).toMatchObject({ analysis: "modal", solver: "spooles" }));
+  });
+
+  /** A server that holds the one simulation, as the app saves and renames it; `refused` answers every rename with an error. */
+  function named(name: string, refused = false) {
+    let held = { ...simulation({ ...modalSpec, analysis: "linear_static", solver: "pastix" }), name };
+    const names: string[] = [];
+    const answer = (): Reply => ({ status: 200, json: { simulation: held } });
+    serve(
+      routes([held], {
+        "GET /api/simulations/s1": answer,
+        "PUT /api/simulations/s1/spec": (init) => {
+          held = { ...held, spec: JSON.parse(String(init?.body)) as SimulationSpec };
+          return answer();
+        },
+        "PATCH /api/simulations/s1": (init) => {
+          names.push((JSON.parse(String(init?.body)) as { name: string }).name);
+          if (refused) return { status: 500, json: { error: "The name could not be stored." } };
+          held = { ...held, name: names.at(-1) ?? "" };
+          return answer();
+        },
+      }),
+    );
+    render(<App />);
+    return { names, rename: (to: string) => (held = { ...held, name: to }) };
+  }
+  const analysisNow = async (type: string) => {
+    fireEvent.click(await tree().findByRole("button", { name: /^Analysis settings,/ }));
+    choose("Analysis type", type);
+    pressEnter();
+  };
+  const row = (name: string) => tree().findByRole("button", { name: new RegExp(`^${name}, `) });
+
+  it("calls a simulation nobody named by its analysis type, and follows it (M22.28)", async () => {
+    const { names } = named("Static structural");
+    for (const [type, name] of [
+      ["Modal", "Modal"],
+      ["Steady-state thermal", "Steady-state thermal"],
+      ["Thermal stress", "Thermal stress"],
+      ["Linear static", "Static structural"],
+    ] as const) {
+      await screen.findByRole("navigation", { name: "Simulation tree" });
+      await analysisNow(type);
+      expect(await row(name)).toBeTruthy();
+      await waitFor(() => expect(names.at(-1)).toBe(name));
+    }
+    expect(names).toHaveLength(4);
+    // The project's list of simulations says the type too, without a reload.
+    await analysisNow("Modal");
+    expect(await row("Modal")).toBeTruthy();
+    fireEvent.click(tree().getByRole("button", { name: "Simulations" }));
+    expect(settings().getByRole("region", { name: "Simulations" }).textContent).toContain("Modal");
+    expect(settings().getByRole("region", { name: "Simulations" }).textContent).not.toContain("Linear static");
+  });
+
+  it("leaves a name the user gave alone, one given in another tab too (M22.28)", async () => {
+    const { names } = named("Bracket, first mode");
+    await screen.findByRole("navigation", { name: "Simulation tree" });
+    await analysisNow("Modal");
+    expect(await row("Bracket, first mode")).toBeTruthy();
+    cleanup();
+
+    const other = named("Static structural");
+    await screen.findByRole("navigation", { name: "Simulation tree" });
+    other.rename("Pump base");
+    await analysisNow("Modal");
+    expect(await row("Pump base")).toBeTruthy();
+    expect([...names, ...other.names]).toEqual([]);
+  });
+
+  it("shows the name it has where the new one could not be stored (M22.28)", async () => {
+    const { names } = named("Static structural", true);
+    await screen.findByRole("navigation", { name: "Simulation tree" });
+    await analysisNow("Modal");
+    await waitFor(() => expect(names).toEqual(["Modal"]));
+    expect(await row("Static structural")).toBeTruthy();
   });
 
   it("estimates a modal run for its modes with SPOOLES and its modal limit (M6.3)", async () => {

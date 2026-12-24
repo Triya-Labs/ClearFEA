@@ -3,10 +3,10 @@
 // workspace's ribbon drawn in both modes, in every state the ribbon's record draws it in, shows
 // in Simple exactly the L1 commands the workbench does of what it shows in Advanced; the help
 // menu leaves out the same; and the items whose L2 or L3 settings differ from their defaults.
-import type { InterfaceMode, SimulationSpec } from "@clearfea/spec";
+import { defaultSolver, type InterfaceMode, type SimulationSpec } from "@clearfea/spec";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { advancedChanges, defaultSolver, entryShown, ModeContext, modeOf } from "../src/commands/modes";
+import { advancedChanges, entryShown, ModeContext, modeOf } from "../src/commands/modes";
 import { COMMANDS, command } from "../src/commands/registry";
 import type { WorkbenchContext } from "../src/commands/types";
 import { tabsOf, WORKSPACES } from "../src/commands/workspaces";
