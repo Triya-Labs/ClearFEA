@@ -7919,6 +7919,38 @@ describe("the geometry check in the workbench (M20.10a)", () => {
     expect(tree().getByRole("button", { name: /^bracket.step/ }).closest(".tree-row")?.className).toMatch(/warned/);
   });
 
+  it("asks at Run about a part that intersects itself, whatever was asked at the start, and says it once in Messages (M22.39)", async () => {
+    const fetchMock = serve(
+      routes([simulation(supported)], {
+        "GET /api/geometries/g1/topology": { status: 200, json: intersecting() },
+        "GET /api/simulations/s1/mappings": { status: 200, json: { reports: [] } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "POST /api/simulations/s1/runs": { status: 201, json: { run: run() } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    const sent = () => fetchMock.mock.calls.filter(([url, init]) => url === "/api/simulations/s1/runs" && init?.method === "POST").map(([, init]) => init?.body);
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
+    await waitFor(() => expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run"));
+    // The geometry check's own line, and not the run's beside it.
+    fireEvent.click(within(screen.getByRole("contentinfo", { name: "Status" })).getByRole("button", { name: /^Messages: / }));
+    const messages = within(within(screen.getByRole("region", { name: "Dock" })).getByRole("table", { name: "Messages" }));
+    expect(messages.getAllByRole("row", { name: /intersects itself/ })).toHaveLength(1);
+    fireEvent.click(settings().getByRole("button", { name: "Run" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Run with 1 warning" }));
+    expect(dialog.getByRole("listitem").textContent).toMatch(/^Body 1.* intersects itself: .*results can be wrong everywhere, not only near the place/);
+    // Its way to the place is Check geometry.
+    fireEvent.click(dialog.getByRole("button", { name: "Go to Check geometry" }));
+    expect(await screen.findByRole("region", { name: "Check geometry" })).toBeTruthy();
+    expect(sent()).toEqual([]);
+    fireEvent.click(tree().getByRole("button", { name: /^Solver,/ }));
+    fireEvent.click(settings().getByRole("button", { name: "Run" }));
+    await acceptAtRun();
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()).toEqual([JSON.stringify({ stopMultiplier: 3, acknowledgeWarnings: ["m1:intersects"] })]);
+  });
+
   it("marks a place on the geometry it was shown on, and on no other (M22.38)", async () => {
     const plate = geometry({ id: "g3", name: "plate.step", createdAt: "2026-10-17T12:00:00.000Z" });
     serve(

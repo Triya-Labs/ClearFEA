@@ -14,10 +14,12 @@ import {
   type ClaimResponse,
   keepAsTyped,
   validateClaimResponse,
+  validateReportJobParams,
   validateRunResponse,
   validateSimulationResponse,
   wordsFingerprint,
 } from "@clearfea/spec";
+import intersectionWords from "@clearfea/spec/fixtures/self-intersection-words.json";
 import fixture from "@clearfea/spec/fixtures/simulation-v1.json";
 import { applyD1Migrations } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
@@ -216,7 +218,7 @@ async function meshed(
 
 const WORKER: WorkerSoftware = { clearfea: "0.0.0+d9d394b", deckFormat: 1, calculix: "2.21", gmsh: "4.15.2" };
 
-async function claim(type: "mesh" | "solve"): Promise<ClaimResponse["job"]> {
+async function claim(type: "mesh" | "solve" | "report"): Promise<ClaimResponse["job"]> {
   const response = await call("POST", "/internal/jobs/claim", { json: { workerId: "w1", jobTypes: [type], software: WORKER }, token: TOKEN });
   expect(response.status).toBe(200);
   const body = validateClaimResponse(await response.json());
@@ -387,6 +389,69 @@ describe("a size the mesh asks for under the model's tolerance (SPEC 3.2; M22.12
     const started = await startRun(id);
     expect(started.status, await started.clone().text()).toBe(201);
     expect((await runOf(started)).acknowledgedWarnings).toBeUndefined();
+  });
+});
+
+describe("a body that intersects itself (M22.39, ADR-424)", () => {
+  type CheckRow = NonNullable<Topology["check"]>["checks"][number];
+  const KINDS: CheckRow["check"][] = ["invalid_shape", "open_sheet", "small_edges", "small_faces", "tolerance", "interferences", "gaps", "validation_properties"];
+  /** The block whose geometry check has these findings on its invalid shape's row. */
+  const found = (row: Partial<CheckRow>): Topology => ({
+    ...BLOCK,
+    check: {
+      blocked: false,
+      checks: KINDS.map((check) => ({
+        check,
+        severity: check === "open_sheet" ? "error" : check === "gaps" ? "info" : "warning",
+        status: "checked",
+        threshold: null,
+        count: 0,
+        blocks: false,
+        value: null,
+        note: null,
+        items: [],
+        ...(check === "invalid_shape" ? row : {}),
+      })) as NonNullable<Topology["check"]>["checks"],
+    },
+  });
+  const item = (text: string): CheckRow["items"][number] => ({ bodies: [1], faces: [1, 2], edges: [], value: null, text });
+  const PLACE = item("Body 1 intersects itself at faces 1 and 2, which touch or cross where they should not. Meshing may stop there, or give the body a wrong shape or volume there.");
+  const WORDS = intersectionWords[0]?.text ?? "";
+
+  it("holds the run until it is acknowledged, is kept with the run and its re-run, and goes to the report", async () => {
+    const id = await meshed(() => {}, displayFile(), RESULT, found({ count: 1, asks: true, items: [PLACE] }));
+    const held = await startRun(id);
+    expect(held.status).toBe(409);
+    const { warnings } = (await held.json()) as { warnings: { id: string; message: string }[] };
+    expect(warnings).toEqual([{ id: expect.stringMatching(/^[0-9a-f-]{36}:intersects$/), message: WORDS }]);
+    expect(await solveJobs()).toBe(0);
+    const started = await startRun(id, { acknowledgeWarnings: [warnings[0]?.id] });
+    expect(started.status, await started.clone().text()).toBe(201);
+    const run = await runOf(started);
+    expect(run.acknowledgedWarnings).toEqual([WORDS]);
+    expect((await readRun(run.id)).acknowledgedWarnings).toEqual([WORDS]);
+    // The report job is given the run's own words, whatever the geometry's check says by then.
+    await env.DB.prepare("UPDATE runs SET status = 'succeeded', files = '[\"deck.inp\",\"solver.log\"]', result = ?")
+      .bind(JSON.stringify({ nodes: 7108, software: { calculix: "2.21" } }))
+      .run();
+    const asked = await call("POST", `/api/runs/${run.id}/report`, { cookie: alice });
+    expect(asked.status, await asked.clone().text()).toBe(202);
+    const params = validateReportJobParams((await claim("report")).params);
+    if (!params.ok) throw new Error(params.errors.join(" "));
+    expect(params.value.sections).toContain("warnings");
+    expect(params.value.run).toMatchObject({ acknowledgedWarnings: [WORDS] });
+    const again = await call("POST", `/api/runs/${run.id}/rerun`, { cookie: alice });
+    expect(again.status, await again.clone().text()).toBe(201);
+    expect((await runOf(again)).acknowledgedWarnings).toEqual([WORDS]);
+  });
+
+  it("holds a run on a geometry imported before the check said where, and none on a clean one", async () => {
+    const before = item("Body 1 intersects itself. Meshing it may fail or give a wrong volume; heal it, or repair it in your CAD system and upload it again.");
+    const old = await startRun(await meshed(() => {}, displayFile(), RESULT, found({ severity: "error", blocks: true, count: 1, items: [before] })));
+    expect(old.status).toBe(409);
+    expect(((await old.json()) as { warnings: { message: string }[] }).warnings.map((w) => w.message)).toEqual([WORDS]);
+    const clean = await startRun(await meshed(() => {}, displayFile(), RESULT, found({})));
+    expect(clean.status, await clean.clone().text()).toBe(201);
   });
 });
 

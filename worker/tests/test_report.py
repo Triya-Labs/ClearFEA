@@ -676,6 +676,26 @@ def test_the_warnings_acknowledged_before_the_run_are_listed_once() -> None:  # 
     assert "CalculiX printed no warnings for this run." in lines
 
 
+def test_the_warning_of_a_body_that_intersects_itself_is_printed(tmp_path: Path) -> None:
+    # M22.39, ADR-424: in the words the run recorded, in the Word file too.
+    fixture = REPO / "packages" / "spec" / "fixtures" / "self-intersection-words.json"
+    for name in ("figure-0.png", "figure-1.png", "figure-2.png", "logo"):
+        (tmp_path / name).write_bytes(png())
+    for row in json.loads(fixture.read_text(encoding="utf-8")):
+        params = copy.deepcopy(static_params())
+        params["run"]["acknowledgedWarnings"] = [row["text"]]
+        document = build(params)
+        warnings = next(s for s in document.sections if s.title == "Run warnings")
+        printed = [b.text for b in warnings.blocks if isinstance(b, Paragraph)]
+        assert printed[:2] == [
+            "The run's user acknowledged these Warnings before it started (1):",
+            row["text"],
+        ]
+        out = tmp_path / "report.docx"
+        write_docx(document, tmp_path, out, "2026-10-17T04:10:00.000Z")
+        assert row["text"] in [p.text for p in Document(str(out)).paragraphs]
+
+
 def test_a_failed_run_is_refused() -> None:
     params = copy.deepcopy(static_params())
     params["run"]["status"] = "failed"

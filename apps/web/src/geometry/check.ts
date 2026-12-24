@@ -12,6 +12,7 @@ import {
   type CheckKind,
   type CheckRow,
   crossingPairs,
+  findsSelfIntersection,
   type HealingOptions,
   modelTolerance,
   type SmallFeature,
@@ -54,19 +55,14 @@ export const CHECK_THRESHOLD: Readonly<Record<CheckKind, CheckQuantity>> = {
 };
 
 /**
- * What a finding says of a body that intersects itself. A geometry imported before M22.38 has its
- * row as an error that blocks, with no word of its own for it, so its findings are read by theirs:
- * one of a body that fails the validity check, or folds back on itself, starts otherwise.
- */
-const INTERSECTS_ITSELF = /^Body \d+(?: of the file)? intersects itself\b/;
-
-/**
  * Whether a row asks a person to accept it before a simulation is set up on the model (SPEC 3.2,
- * M22.38, ADR-423): bodies that intersect themselves, and no other fault of shape in the row.
+ * M22.38, ADR-423): bodies that intersect themselves, and no other fault of shape in the row. A
+ * geometry imported before M22.38 has its row as an error that blocks, with no word of its own for
+ * it, so its findings are read by theirs (`findsSelfIntersection`, which a run's Warning reads too).
  */
 function asksOf(row: CheckRow): boolean {
   if (row.items.length === 0) return false;
-  return row.asks ?? (row.check === "invalid_shape" && row.items.every((item) => INTERSECTS_ITSELF.test(item.text)));
+  return row.asks ?? (row.check === "invalid_shape" && row.items.every((item) => findsSelfIntersection(item.text)));
 }
 
 /** The report's rows as they are read now: a row that asks is a warning and blocks nothing. */

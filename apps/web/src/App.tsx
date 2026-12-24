@@ -3424,8 +3424,9 @@ function Workbench({
    * The Warnings and notes before the next run (SPEC 1.4, 10.5; M21.8, ADR-310), in the order the
    * Solver panel lists them: the supports' (modal Warnings, a support on a tied node), the sanity
    * ranges and unit pitfall guards of the materials and loads, and the mesh's: bodies meshed without
-   * proximity capture (M20.29), line loads on hexahedra with reduced integration (M21.3) and bodies
-   * that cross (M20.9d), only for the mesh a run would be made on now, ready and current.
+   * proximity capture (M20.29), line loads on hexahedra with reduced integration (M21.3), bodies
+   * that cross (M20.9d) and bodies that intersect themselves (M22.39), only for the mesh a run would
+   * be made on now, ready and current.
    */
   function preRunChecks(): RunCheck[] {
     if (setup.kind !== "open") return [];
@@ -3483,19 +3484,29 @@ function Workbench({
     ];
   }
 
+  /**
+   * The checks before a run as Messages lists them, without the two it states elsewhere: the crossing
+   * bodies', which the mesh's note carries with what it names (M20.9d), and a body that intersects
+   * itself (M22.39), where the geometry check's note states it whether or not there is a mesh.
+   */
+  function checkMessages(notes: readonly { id: string }[]): RunWarning[] {
+    const noted = notes.some((note) => note.id.endsWith(":intersects"));
+    return runLines().filter((line) => !line.id.endsWith(":crossing") && !(noted && line.id.endsWith(":intersects")));
+  }
+
   // The tree's marks with what else stops a run: Messages, the tree and the open panel agree (M22.34).
   const itemMarks = setup.kind === "open" ? withStops(statuses, runBlockers(), setup.spec) : statuses;
   // The Messages pane (SPEC 13.1): what the pre-run checks, the project's jobs and the geometry
   // check report.
+  const notesOfGeometry = geometryNotes();
   const messages = messagesOf({
     blockers: setup.kind === "open" ? [...runBlockers(), ...runWaits()] : [],
     statuses: itemMarks,
     jobs: projectJobs.jobs ?? [],
     objectOf: objectName,
-    // The crossing bodies' Warning is the mesh's note, which carries what it names (M20.9d).
-    checks: runLines().filter((line) => !line.id.endsWith(":crossing")),
+    checks: checkMessages(notesOfGeometry),
     runWarnings: bondWarnings(),
-    geometryNotes: geometryNotes(),
+    geometryNotes: notesOfGeometry,
     meshNotes: meshNotes(),
   });
   const pop = usePoppedMessages(messages, projectJobs.jobs !== null);

@@ -1,0 +1,19 @@
+[
+  {
+    "bodies": [
+      "Body 1"
+    ],
+    "text": "Body 1 intersects itself: the geometry check found faces or edges of it that touch or cross where they should not. Faces or edges that touch at such a place are not joined in the mesh, and carry no load or heat across it. Where the part should be one piece there, its results can be wrong everywhere, not only near the place, and the mesh's quality and its volume can look right all the same. Check geometry shows what was found. To be rid of the fault, repair the body in your CAD system and upload the file again."
+  },
+  {
+    "bodies": [
+      "Body 1 (Ring)",
+      "Body 3 (Pin)"
+    ],
+    "text": "Body 1 (Ring) and Body 3 (Pin) intersect themselves: the geometry check found faces or edges of each that touch or cross where they should not. Faces or edges that touch at such a place are not joined in the mesh, and carry no load or heat across it. Where the part should be one piece there, its results can be wrong everywhere, not only near the place, and the mesh's quality and its volume can look right all the same. Check geometry shows what was found. To be rid of the fault, repair the body in your CAD system and upload the file again."
+  },
+  {
+    "bodies": [],
+    "text": "The part intersects itself: the geometry check found faces or edges of it that touch or cross where they should not. Faces or edges that touch at such a place are not joined in the mesh, and carry no load or heat across it. Where the part should be one piece there, its results can be wrong everywhere, not only near the place, and the mesh's quality and its volume can look right all the same. Check geometry shows what was found. To be rid of the fault, repair the body in your CAD system and upload the file again."
+  }
+]
