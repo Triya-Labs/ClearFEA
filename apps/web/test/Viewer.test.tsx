@@ -27,7 +27,8 @@ import { BRITTLE_WARNING } from "../src/viewer/safety";
 import type { SelectionFilter } from "../src/commands/selection";
 import { NO_VIDEO } from "../src/viewer/capture";
 import type { DisplayMesh } from "../src/viewer/displayMesh";
-import type { CameraView, Cut, Marker, ModelViewEvents, Overlay, PickMode, SwingOptions, VertexPoint } from "../src/viewer/ModelView";
+import type { Cover } from "../src/viewer/framing";
+import type { CameraView, Cut, Marker, ModelViewEvents, ModelViewOptions, Overlay, PickMode, SwingOptions, VertexPoint } from "../src/viewer/ModelView";
 import { bandColours, type Quantity } from "../src/viewer/resultFields";
 import { readFixture } from "./fixtures";
 import { encodeFields, twoFacesFields } from "./resultFiles";
@@ -75,6 +76,9 @@ type Recorded = {
   /** Each fitView call, each resetView call's direction and each setDisplayStyle call (M19.11d). */
   fits: number;
   refits: number;
+  /** Each cardsChanged call, and what stands over the canvas as the viewer tells its fit (M22.29). */
+  cardsChanged: number;
+  cover: (() => Cover) | undefined;
   resets: (readonly number[] | undefined)[];
   styles: string[];
   /** Each setSwing call (M6.2), and its options (M17.2). */
@@ -100,9 +104,9 @@ const scene = vi.hoisted(() => ({ instances: [] as Recorded[], failToStart: fals
 vi.mock("../src/viewer/ModelView", () => ({
   ModelView: class {
     record: Recorded;
-    constructor(_host: HTMLElement, events: ModelViewEvents) {
+    constructor(_host: HTMLElement, events: ModelViewEvents, options?: ModelViewOptions) {
       if (scene.failToStart) throw new Error("no WebGL");
-      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], seeThroughFaces: [], symbols: [], cameras: [], fits: 0, refits: 0, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], measureLines: [], faceColours: [], pathLines: [], pointPicking: [], classificationLines: [], disposed: false };
+      this.record = { events, meshes: [], bands: [], selections: [], edges: [], edgeSelections: [], modes: [], bodies: new Map(), bodySelections: [], vertices: [], vertexSelections: [], boxSelect: [], hovers: [], markers: [], cuts: [], hiddenFaces: [], seeThroughFaces: [], symbols: [], cameras: [], fits: 0, refits: 0, cardsChanged: 0, cover: options?.cover, resets: [], styles: [], swings: [], swingOptions: [], colours: [], overlays: [], measureLines: [], faceColours: [], pathLines: [], pointPicking: [], classificationLines: [], disposed: false };
       scene.instances.push(this.record);
     }
     setMesh(mesh: DisplayMesh, _edges?: string, _keep?: boolean, bands?: Float32Array) {
@@ -198,6 +202,9 @@ vi.mock("../src/viewer/ModelView", () => ({
     }
     refitIfUntouched() {
       this.record.refits += 1;
+    }
+    cardsChanged() {
+      this.record.cardsChanged += 1;
     }
     fitView() {
       this.record.fits += 1;
@@ -919,6 +926,27 @@ describe("legend control and statistics (M17.1)", () => {
     expect(panel.textContent).toContain("Mean over the area drawn");
     expect(panel.textContent).toContain("Points7");
     expect(panel.textContent).not.toMatch(/pass|fail|complian/i);
+  });
+
+  it("tells the model's fit of a card that opens or closes, and where it stands (M22.29)", async () => {
+    serve(results);
+    // jsdom loads no stylesheet: the cards float over the model only where theirs says so.
+    const styleOf = window.getComputedStyle.bind(window);
+    const styles = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) =>
+      element.classList.contains("viewer-panels") ? ({ position: "absolute" } as CSSStyleDeclaration) : styleOf(element, pseudo),
+    );
+    try {
+      render(<LegendHarness legend={null} panels={["statistics"]} />);
+      await screen.findByLabelText("Statistics");
+      const view = scene.instances[0];
+      await vi.waitFor(() => expect(view?.cardsChanged).toBe(1));
+      expect(view?.cover?.()).toEqual({ legend: expect.anything(), strip: expect.anything(), cards: [expect.anything()] });
+      fireEvent.click(screen.getByRole("button", { name: "Close the statistics" }));
+      expect(view?.cardsChanged).toBe(2);
+      expect(view?.cover?.().cards).toEqual([]);
+    } finally {
+      styles.mockRestore();
+    }
   });
 
   it("gives one face's mean and integral over its area and highlights it in the model (M21.11)", async () => {

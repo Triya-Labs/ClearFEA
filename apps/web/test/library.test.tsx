@@ -54,6 +54,7 @@ vi.mock("../src/viewer/ModelView", () => ({
     resetView() {}
     fitView() {}
     refitIfUntouched() {}
+    cardsChanged() {}
     setDisplayStyle() {}
     onCamera() {
       return () => {};

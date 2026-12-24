@@ -495,25 +495,67 @@
   line-height: 13px;
 }
 
-/* ---- The cards beside the strip ---- */
+/* ---- The cards the tools open ---- */
 
-/* Under the cube's line and left of the strip, so a card never covers the cube. */
+/* Over the whole viewer, so that a card may be dragged anywhere in it; only the cards take the
+   pointer. ViewerCards.tsx says where they stand (M22.29, ADR-413): under the cube's line and left
+   of the strip, or, where that leaves the model no room beside them (data-stand="foot"), at the
+   viewer's foot, where together they take at most its lower half (--cards-top). Cards too tall for
+   their place grow shorter and scroll inside, so that each keeps its title. */
 .viewer-panels {
+  --cards-legend: 0px;
+  --cards-foot: 0px;
+  --cards-top: 84px;
   position: absolute;
-  top: 84px;
-  right: 64px;
+  inset: 0;
+  /* The order cards are taken up in is among themselves: none comes over a menu of the viewer. */
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: var(--ui-space-3);
-  max-height: calc(100% - 96px);
-  overflow: auto;
+  padding: var(--cards-top) 64px calc(12px + var(--cards-foot)) var(--ui-space-3);
   pointer-events: none;
 }
 
 .viewer-panels > * {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-height: 38px;
   pointer-events: auto;
+}
+
+/* The mesh's quality view is no ui-card: it scrolls whole. */
+.viewer-panels > .viewer-quality {
+  overflow-y: auto;
+}
+
+.viewer-panels[data-stand="foot"] {
+  justify-content: flex-end;
+}
+
+/* There the cards stand beside the legend and not over it, but for Linearize's table of eight
+   columns, which takes the viewer's width. */
+.viewer-panels[data-stand="foot"]:not(:has(> .viewer-linearise-wide:not([data-moved]))) {
+  padding-left: calc(var(--cards-legend) + var(--ui-space-3));
+}
+
+/* A card dragged by its title: as wide as it was, inside the viewer. */
+.viewer-panels > [data-moved] {
+  position: absolute;
+}
+
+.viewer-panels.viewer-panels > [data-moved]:not(.viewer-linearise, .prepare-float) {
+  width: max-content;
+}
+
+.viewer-panels[data-stand] :is(.ui-card-head, .viewer-panel-title) {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.viewer-panels > [data-dragged] :is(.ui-card-head, .viewer-panel-title) {
+  cursor: grabbing;
 }
 
 /* A card of the model view: M25.2's FloatingCard, with its contents in one column. */
@@ -537,6 +579,11 @@
   gap: var(--ui-space-3);
   padding: 0 var(--ui-space-4) var(--ui-space-4);
   font-size: var(--ui-text-sm);
+}
+
+/* What a card shorter than its contents does is scroll; no part of it grows shorter. */
+.viewer-card .ui-card-body > * {
+  flex-shrink: 0;
 }
 
 .viewer-card ul {
@@ -624,19 +671,8 @@
 .viewer-card.viewer-linearise-wide {
   width: 700px;
   min-width: 0;
+  /* On a viewer narrower than that the card takes its width, and the table scrolls inside it. */
   max-width: 100%;
-}
-
-/* On a viewer narrower than that the card takes its width, and the table scrolls inside it. */
-.viewer-panels:has(.viewer-linearise-wide) {
-  left: var(--ui-space-3);
-}
-
-/* While a line is picked the card stands at the foot of the viewer, since on a laptop's window the
-   top is where the model is. */
-.viewer-panels:has(> .viewer-linearise-picking:only-child) {
-  top: auto;
-  bottom: var(--ui-space-3);
 }
 
 .viewer-linearise .path-graph {
