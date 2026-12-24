@@ -34,7 +34,7 @@
     }
   ],
   "mesh": {
-    "size": { "value": 4, "unit": "mm" },
+    "size": { "value": 3.8, "unit": "mm" },
     "order": 2,
     "local": [
       {

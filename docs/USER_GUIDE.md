@@ -61,7 +61,7 @@ The start page lists projects, examples and verification cases. The **New** band
 
 ### New project
 
-**Import a STEP file** opens the new-project dialog:
+**Import a STEP file** opens the new-project dialog. Dropping a STEP file anywhere on the start page opens it too, with the project named after the file, which is uploaded as the project opens.
 
 | Field | Function |
 | --- | --- |
@@ -122,7 +122,7 @@ At the first sign-in the start page opens on the Examples tab with the plate mar
 
    ![Step 3: the force on the end face](images/guide/05-tour-load.jpg)
 
-4. **Run.** The Solve workspace opens on the Solver panel with the estimate of time and memory. Press **Run** there; the tour waits for the run to finish. The tutorial's mesh has a few elements beyond a warning limit of the mesh quality, which the panel lists above **Run**. They are fewer than the share that requires an acknowledgement ([Checks before a run](#checks-before-a-run)).
+4. **Run.** The Solve workspace opens on the Solver panel with the estimate of time and memory. The copy already holds the example's own run, so the button there reads **Run again**: press it to solve the plate; the tour waits for the run to finish. The tutorial's mesh has a few elements beyond a warning limit of the mesh quality, which the panel lists above the button. They are fewer than the share that requires an acknowledgement ([Checks before a run](#checks-before-a-run)).
 
    ![Step 4: the Solver panel before the run](images/guide/06-tour-run.jpg)
 
@@ -301,7 +301,7 @@ Hidden faces are neither added nor crossed.
 
 ### STEP import
 
-**Import STEP** on the Prepare workspace's Geometry tab, or **Upload a STEP file** in the Geometry panel, reads a `.step` or `.stp` file with solid bodies.
+**Import STEP** on the Prepare workspace's Geometry tab, or **Upload a STEP file** in the Geometry panel, reads a `.step` or `.stp` file with solid bodies. A file dropped anywhere on the workbench is read the same way.
 
 1. The browser reads the file first. A file that is not STEP, cannot be read or holds no solid is refused before it is uploaded. A readable file is drawn at once with its bodies, faces, size and volume while the server imports it.
 2. Compare the size shown with the part. ClearFEA reads the length unit from the file; if the part was drawn in another unit, select that unit and the file is imported again in it.
@@ -719,7 +719,7 @@ Leave out the stress and the strain where the model makes them singular, since t
 
 ### Material library
 
-**Library** on the Materials tab opens **From the library or your materials** in the Materials panel, which adds a material from the library or from the account's own materials. The library holds 24 metals from MIL-HDBK-5G and a generic structural steel (A709 Grade 50) from FHWA and NIST documents, with the source shown beside each value.
+**Library** on the Materials tab opens **From the library or your materials** in the Materials panel, which adds a material from the library or from the account's own materials. **Search materials** finds a material by any words of its name, product form or source; select one to read its values, and press **Add this material**. The library holds 24 metals from MIL-HDBK-5G and a generic structural steel (A709 Grade 50) from FHWA and NIST documents, with the source shown beside each value.
 
 > The values are generic, and the yield and tensile strengths are minimums for the product form or grade named in the source. Compare them with the data of the material used.
 
