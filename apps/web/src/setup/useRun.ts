@@ -5,12 +5,13 @@
 // M8.6 a run's pin can change, and a finished run can be solved again with its own frozen setup.
 // Since M11.2 (ADR-112) a solving run is checked through the shared polling hook, which backs off
 // while nothing changes. The shown run is the one picked, or the latest. A refused request keeps
-// the API's words and the time it gives to try again (M22.4).
+// the API's words and the time it gives to try again (M22.4). A run that has ended can be deleted
+// (M22.18, ADR-397).
 
 import type { JobWait, RunView } from "@clearfea/spec";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ApiResult, type Refusal, refusalOf } from "../api/request";
-import { cancelRun, followRun, getRunLog, listRuns, rerunRun, startRun } from "../api/runs";
+import { cancelRun, deleteRun, followRun, getRunLog, listRuns, rerunRun, startRun } from "../api/runs";
 import { usePolling, waitChanged } from "../jobs/usePolling";
 
 export type RunState =
@@ -41,6 +42,9 @@ export function useRun(
   const [wait, setWait] = useState<JobWait | null>(null);
   /** The run picked to be shown; null shows the latest. */
   const [pickedId, setPickedId] = useState<string | null>(null);
+  /** The simulation open now, for an answer that comes after another was opened. */
+  const openId = useRef(simulationId);
+  openId.current = simulationId;
   /** Reads the run's log on from where it stopped; set while a run is shown. */
   const readLogRef = useRef<((id: string) => Promise<void>) | null>(null);
 
@@ -203,6 +207,33 @@ export function useRun(
     );
   }, []);
 
+  /**
+   * Deletes a run that has ended (M22.18). Gives why it could not be deleted, or null once it is
+   * gone. The list is then read again: only the latest runs are listed, so an older one may take
+   * its place, and a run solved again from it no longer says so.
+   */
+  const remove = useCallback(
+    async (id: string): Promise<string | null> => {
+      const result = await deleteRun(id);
+      const problem = failed(result);
+      if (problem !== null || simulationId === null || openId.current !== simulationId) return problem;
+      setPickedId((was) => (was === id ? null : was));
+      setState((was) => (was.kind === "loaded" ? { kind: "loaded", runs: was.runs.filter((r) => r.id !== id) } : was));
+      void listRuns(simulationId).then((read) => {
+        if (openId.current !== simulationId) return;
+        failed(read);
+        if (read.kind !== "ok") return;
+        // A run queued since the list was read is not in it, and stays.
+        setState((was) => {
+          const since = was.kind === "loaded" ? was.runs.filter((r) => !read.value.some((n) => n.id === r.id) && r.createdAt > (read.value[0]?.createdAt ?? "")) : [];
+          return { kind: "loaded", runs: [...since, ...read.value] };
+        });
+      });
+      return null;
+    },
+    [simulationId, failed],
+  );
+
   return {
     state,
     /** The simulation's listed runs, newest first. */
@@ -218,6 +249,7 @@ export function useRun(
     start,
     cancel,
     rerun,
+    remove,
     replace,
     requesting,
     requestProblem,

@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Every shared control, drawn once (M25.2): a load's panel as a panel task will write it, the
-// states a row can be in, the values that are only read, the buttons, the ticks, the pop-over and
-// the dialog. No page of the workbench shows it; test/ui.test.tsx draws it, and it is the page
+// states a row can be in, the values that are only read, the buttons, the ticks, the pop-over, the
+// menu of a right click and the dialog. No page of the workbench shows it; test/ui.test.tsx draws it, and it is the page
 // the task's screenshots were taken from. Its values are made up and stored nowhere.
 
 import type { Quantity, SimulationSpec } from "@clearfea/spec";
 import { ArrowDown, Check, Play, Trash2, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   AxesField,
   BodiesField,
   Button,
   Choices,
+  ContextMenu,
   Dialog,
   DialogItem,
   FacesField,
@@ -316,8 +317,45 @@ function ReadPanel({ onRun }: { onRun: () => void }) {
         <PropertyRow name="">
           <Tick disabled>Not offered</Tick>
         </PropertyRow>
+        <PropertyRow name="Menu">
+          <RightClicked />
+        </PropertyRow>
       </Group>
     </FloatingCard>
+  );
+}
+
+/** What a right click offers (M22.18): an action, one that removes, and one that cannot be used now. */
+function RightClicked() {
+  const row = useRef<HTMLButtonElement>(null);
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const close = useCallback(() => setAt(null), []);
+  return (
+    <>
+      <Button
+        ref={row}
+        kind="quiet"
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setAt({ x: event.clientX, y: event.clientY });
+        }}
+      >
+        Right click here
+      </Button>
+      {at !== null && (
+        <ContextMenu
+          at={at}
+          label="Mesh 1"
+          from={row}
+          onClose={close}
+          items={[
+            { label: "Rename", onSelect: () => {} },
+            { label: "Delete mesh", danger: true, icon: <Trash2 size={14} aria-hidden="true" />, onSelect: () => {} },
+            { label: "Generate mesh", reason: "The mesh is still being made. Wait for it to finish.", onSelect: () => {} },
+          ]}
+        />
+      )}
+    </>
   );
 }
 
