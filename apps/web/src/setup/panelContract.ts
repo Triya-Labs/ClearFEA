@@ -23,16 +23,17 @@ const OWN_ENTER_TYPES = new Set(["button", "submit", "reset", "file", "image", "
 export const OWN_KEYS = '[data-panel-keys="own"]';
 
 /**
- * What the key does in the panel, or null where it is not the panel's: Enter in a field saves,
- * Esc anywhere in the panel discards. Enter on a button presses the button, in a text area makes
+ * What the key does in the panel, or null where it is not the panel's: Enter in a field, or with
+ * the panel itself (`root`) in focus, saves, Esc anywhere in the panel discards. Enter on a button presses the button, in a text area makes
  * a new line and in a form submits the form (the simulation's name has its own Rename); a part
  * marked as keeping its keys, and an open dialog, keep both.
  */
-export function panelKeyAction(press: PanelPress, target: Element | null): PanelKeyAction | null {
+export function panelKeyAction(press: PanelPress, target: Element | null, root: Element | null = null): PanelKeyAction | null {
   if (press.ctrlKey || press.altKey || press.metaKey) return null;
   if (target === null || target.closest(`${OWN_KEYS}, [aria-modal="true"]`) !== null) return null;
   if (press.key === "Escape") return "discard";
   if (press.key !== "Enter" || press.shiftKey) return null;
+  if (target === root) return "save";
   if (target.closest("form") !== null) return null;
   const tag = target.tagName.toLowerCase();
   if (tag === "select") return "save";

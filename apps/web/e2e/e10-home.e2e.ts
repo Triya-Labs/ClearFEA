@@ -227,6 +227,23 @@ test("E-10: the projects home, folders and the trash", async ({ page }) => {
     await expect(page.getByRole("region", { name: "Geometry", exact: true }).getByText("40 × 20 × 10 mm")).toBeVisible();
   });
 
+  await test.step("the tab names the project, and Back and a reload keep to Usage and the project beneath it (M22.25)", async () => {
+    await expect(page).toHaveTitle(`${RENAMED} - ClearFEA`);
+    await userMenu(page, "Usage");
+    const usage = page.getByRole("region", { name: "Usage" });
+    await expect(usage).toBeVisible();
+    await expect(page).toHaveURL(/\/app\/usage$/);
+    await expect(page).toHaveTitle("Usage - ClearFEA");
+    await page.reload();
+    await expect(usage).toBeVisible();
+    await expect(page.getByRole("banner").getByText(RENAMED)).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/app/p/${projectId}$`));
+    await expect(usage).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Geometry", exact: true }).getByText("40 × 20 × 10 mm")).toBeVisible();
+    await expect(page).toHaveTitle(`${RENAMED} - ClearFEA`);
+  });
+
   await test.step("on the profile, new projects start in US units, and the next project does (M15.4)", async () => {
     await userMenu(page, "Profile");
     const profile = page.getByRole("region", { name: "Profile" });

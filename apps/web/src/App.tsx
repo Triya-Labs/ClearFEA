@@ -8,7 +8,6 @@ import {
   isThermal,
   namedMeshes,
   savedSelections,
-  supportEdges,
   type ExampleCopyResponse,
   type GeometryView,
   type HealingOptions,
@@ -32,10 +31,12 @@ import {
   solverLimitProblem,
   specSolver,
   type InterfaceMode,
+  type Load,
   type SavedSelection,
   type SessionUser,
   type SimulationSpec,
   type SimulationView,
+  type Support,
   specBonds,
   temperaturesByFormula,
   toleranceWarning,
@@ -110,8 +111,10 @@ import { SettingsPanel } from "./layout/SettingsPanel";
 import { geometryStatusOf, SimulationTree } from "./layout/SimulationTree";
 import { useTreeDelete } from "./layout/TreeDelete";
 import { SmallScreenPage } from "./layout/SmallScreenPage";
+import { NotFoundPage } from "./layout/NotFoundPage";
 import { useSmallScreen } from "./layout/smallScreen";
 import { engineText, selectionText, StatusBar } from "./layout/StatusBar";
+import { useTabTitle } from "./layout/tabTitle";
 import { type Theme, useTheme } from "./layout/theme";
 import { type ResultPanel, Viewer, type ViewerBodies, type ViewerCapture, type ViewerLines, type ViewerTools } from "./layout/Viewer";
 import { SignIn } from "./session/SignIn";
@@ -126,6 +129,19 @@ import { CoordinateSystemPanel, CoordinateSystemsPanel } from "./setup/Coordinat
 import { AnalysisPanel, GroupPanel, LoadPanel, MaterialPanel, OutputRequestsPanel, SupportPanel, Worksheet } from "./setup/ItemPanels";
 import { worksheetRows } from "./setup/worksheet";
 import { MaterialChooser } from "./setup/MaterialLibrary";
+import { sameSetup } from "./setup/panelContract";
+import {
+  heldBy,
+  holdsNothing,
+  type PickedEntity,
+  type PickGesture,
+  pickedEntities,
+  scopedItemOf,
+  usePicks,
+  vertexPoint,
+  verticesAt,
+  withPicks,
+} from "./setup/picks";
 import { BodyMethodPanel, DivisionsPanel, GapPanel, RegionPanel, SweepableBodiesPanel } from "./setup/MeshControlPanels";
 import { LocalSizePanel, MeshesPanel, MeshPanel } from "./setup/MeshPanel";
 import {
@@ -162,7 +178,6 @@ import {
   chooseMesh,
   densityOf,
   EDGES_NOT_KEPT,
-  facesOf,
   type Group,
   type ItemStatus,
   type LoadType,
@@ -249,6 +264,7 @@ import {
 import { UNIT_SYSTEMS, UnitSystemProvider } from "./units/system";
 import { useProject } from "./units/useProject";
 import { casePath, type Page, pageOf, projectPagePath, projectPath, SIGN_IN_QUERY, WORKBENCH_PATH } from "./pages";
+import { goToSheet, leaveSheet, pathBeneath, type Sheet, sheetOf } from "./sheets";
 import { ProjectPage } from "./project/ProjectPage";
 import { examplePath } from "./visit/address";
 import type { RegionDrawn } from "./viewer/ModelView";
@@ -264,9 +280,10 @@ type SessionState =
   | { kind: "signedOut"; notice?: string; refusal?: string }
   | { kind: "signedIn"; user: SessionUser };
 
-/** The page the address names, as far as this component draws it: a project, else the home. */
+/** The page the address names, as far as this component draws it: a project, else the home; beneath
+ * the Usage, Profile or Admin page, the one it lies over (M22.25). */
 function currentPage(): Page {
-  return pageOf(window.location.pathname);
+  return pageOf(pathBeneath());
 }
 
 const GROUPS: readonly string[] = ["materials", "supports", "loads"] satisfies Group[];
@@ -339,12 +356,10 @@ export function App() {
   const toast = useToast();
   const [session, setSession] = useState<SessionState>({ kind: "checking" });
   const [page, setPage] = useState<Page>(currentPage);
-  // The Usage page (M8.1, M18.4), drawn over the page so the page keeps its state.
-  const [usageOpen, setUsageOpen] = useState(false);
-  // The admin page (M10.3), drawn over the page the same way, for the admin only.
-  const [adminOpen, setAdminOpen] = useState(false);
-  // The profile page (M15.4), drawn over the page the same way.
-  const [profileOpen, setProfileOpen] = useState(false);
+  // The Usage page (M8.1, M18.4), the Profile page (M15.4) or, for the admin only, the Admin page
+  // (M10.3), drawn over the page so the page keeps its state. Each has its own address (M22.25,
+  // ADR-406): Back leaves it for the page, and a reload opens it again.
+  const [sheet, setSheet] = useState<Sheet | null>(() => sheetOf(window.location.pathname));
   // The projects home opens asking for a new project's name after New project (M19.2c).
   const [startNew, setStartNew] = useState(false);
   const [theme, setTheme] = useTheme();
@@ -397,7 +412,7 @@ export function App() {
     };
   }, []);
 
-  const signedOutHome = session.kind === "signedOut" && page.kind === "home";
+  const signedOutHome = session.kind === "signedOut" && page.kind === "home" && sheet === null;
   useEffect(() => {
     if (!signedOutHome || visitors !== null) return;
     let current = true;
@@ -437,30 +452,36 @@ export function App() {
 
   useEffect(() => {
     const back = () => {
-      setPage(currentPage());
+      setSheet(sheetOf(window.location.pathname));
+      const next = currentPage();
+      // Back from the Usage, Profile or Admin page: the page beneath is as it was left.
+      if (JSON.stringify(next) === JSON.stringify(page)) return;
+      setPage(next);
       setOpening(null);
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
-  }, []);
+  }, [page]);
 
   const navigate = useCallback((path: string) => {
     window.history.pushState(null, "", path);
     setPage(currentPage());
     setStartNew(false);
-    setUsageOpen(false);
-    setAdminOpen(false);
-    setProfileOpen(false);
+    setSheet(null);
     setOpening(null);
     setHomeTab(null);
   }, []);
 
-  const signedOut = useCallback((notice?: string) => {
-    setSession({ kind: "signedOut", notice });
-    setUsageOpen(false);
-    setAdminOpen(false);
-    setProfileOpen(false);
-  }, []);
+  const openSheet = (next: Sheet) => {
+    goToSheet(next);
+    setSheet(next);
+  };
+  const closeSheet = () => {
+    leaveSheet();
+    setSheet(null);
+  };
+
+  const signedOut = useCallback((notice?: string) => setSession({ kind: "signedOut", notice }), []);
 
   // The notifications (SPEC 13.8, M22.6b): a run of the signed-in person's that ends is told once,
   // on whatever page of the app is open, and a told run opens in its project's workbench.
@@ -488,16 +509,17 @@ export function App() {
     // What this browser keeps of the person's runs for the bell goes with them (M22.6b).
     if (signedInId !== null) forgetNotices(signedInId);
     await signOut();
+    closeSheet();
     signedOut();
   }
 
   // A visitor reads an example without signing in (SPEC 13.4), and finds them on /app where the
-  // server serves visitors (M19.6b).
-  const visitingHome = page.kind === "home" && session.kind === "signedOut" && !signingIn && visitors === true;
-  const visiting =
-    ((page.kind === "example" || page.kind === "case") && session.kind === "signedOut" && !signingIn) || visitingHome;
+  // server serves visitors (M19.6b). The Usage and Profile pages are a signed-in person's.
+  const visitor = session.kind === "signedOut" && !signingIn && sheet === null;
+  const visitingHome = visitor && page.kind === "home" && visitors === true;
+  const visiting = (visitor && (page.kind === "example" || page.kind === "case")) || visitingHome;
   // Nobody is signed in on /app and whether the server serves visitors is not read yet.
-  const undecided = page.kind === "home" && session.kind === "signedOut" && !signingIn && visitors === null;
+  const undecided = visitor && page.kind === "home" && visitors === null;
   if (undecided) return <div className="signin-page" />;
   if (session.kind !== "signedIn" && !visiting) {
     return (
@@ -512,7 +534,10 @@ export function App() {
             }}
             onBack={
               page.kind === "example" || page.kind === "case" || (page.kind === "home" && visitors === true)
-                ? () => setSigningIn(false)
+                ? () => {
+                    closeSheet();
+                    setSigningIn(false);
+                  }
                 : undefined
             }
             backTo={page.kind === "home" ? "the examples" : page.kind === "case" ? "the verification case" : undefined}
@@ -524,16 +549,10 @@ export function App() {
   }
 
   const user = session.kind === "signedIn" ? session.user : null;
-  const openUsage = () => {
-    setAdminOpen(false);
-    setProfileOpen(false);
-    setUsageOpen(true);
-  };
-  const openProfile = () => {
-    setAdminOpen(false);
-    setUsageOpen(false);
-    setProfileOpen(true);
-  };
+  // The Admin page's address, typed in by someone who is no admin.
+  if (sheet === "admin" && user !== null && !user.admin) return <NotFoundPage />;
+  const openUsage = () => openSheet("usage");
+  const openProfile = () => openSheet("profile");
   // The line under the title bar of an account set to be deleted (SPEC 14.5, M24.14, ADR-302), on
   // every page with a title bar, from the session's user; the Profile page keeps it up to date.
   // Above it, the line of an account whose standing holds it to reading (SPEC 17.15, M22.2,
@@ -581,15 +600,7 @@ export function App() {
       onSignOut={leave}
       onUsage={openUsage}
       onProfile={openProfile}
-      onAdmin={
-        user.admin
-          ? () => {
-              setUsageOpen(false);
-              setProfileOpen(false);
-              setAdminOpen(true);
-            }
-          : undefined
-      }
+      onAdmin={user.admin ? () => openSheet("admin") : undefined}
     />
   );
   // The bell (SPEC 13.1, M22.6b), for a signed-in person, on every page with a title bar: beside the
@@ -648,11 +659,11 @@ export function App() {
     }
     const overlays = (
       <>
-        {usageOpen && <UsagePage onClose={() => setUsageOpen(false)} onSignedOut={signedOut} />}
-        {adminOpen && <AdminPage onClose={() => setAdminOpen(false)} onSignedOut={signedOut} selfId={user?.id ?? null} />}
-        {profileOpen && (
+        {sheet === "usage" && <UsagePage onClose={closeSheet} onSignedOut={signedOut} />}
+        {sheet === "admin" && <AdminPage onClose={closeSheet} onSignedOut={signedOut} selfId={user?.id ?? null} />}
+        {sheet === "profile" && (
           <ProfilePage
-            onClose={() => setProfileOpen(false)}
+            onClose={closeSheet}
             onSignedOut={signedOut}
             onChanged={(profile) => {
               setSession((now) =>
@@ -951,6 +962,8 @@ function Workbench({
   // Bodies and vertices picked in the viewer (M19.11a); no panel takes them yet.
   const [bodySelection, setBodySelection] = useState<ReadonlySet<number>>(new Set());
   const [vertexSelection, setVertexSelection] = useState<ReadonlySet<number>>(new Set());
+  // Which of them the user picked by hand, for the next support or load (M22.21, ADR-400).
+  const picks = usePicks({ faces: selection, edges: edgeSelection, vertices: vertexSelection });
   // The selection filter last chosen (M19.11a): the viewer picks with it where it applies. A
   // fixed support or prescribed displacement's Faces or Edges choice is the same choice.
   const [filter, setFilter] = useState<SelectionFilter>("faces");
@@ -1169,6 +1182,7 @@ function Workbench({
   useEffect(() => {
     if (placeBefore.current === place) return;
     placeBefore.current = place;
+    picks.settled();
     void commitSetup();
   });
   // An example's setup is never changed: an edit opens the prompt.
@@ -1386,6 +1400,7 @@ function Workbench({
   const thumbnailDrawn = useRef<string | null>(null);
   const openProject = project.state.kind === "open" ? project.state.project : null;
   const replaceProject = project.replace;
+  useTabTitle(openProject?.name ?? null);
   useEffect(() => {
     if (locked || openProject === null || geometry === null || geometry.status !== "ready") return;
     if (thumbnailDrawn.current === geometry.id) return;
@@ -1683,24 +1698,54 @@ function Workbench({
       const ends = [control.item.source, control.item.target].filter((f): f is number => f != null);
       setSelection(new Set(ends.length > 0 ? ends : bodyFaces(control.item)));
     }
-    // A support on edges shows its edges, and picks edges when it holds no faces (ADR-105).
-    const support = spec.supports.find((s) => s.id === id);
-    if (support !== undefined) {
-      const edges = supportEdges(support);
-      setEdgeSelection(new Set(edges));
-      if (support.type === "fixed" || support.type === "displacement") {
-        setFilter(edges.length > 0 && support.faces.length === 0 ? "edges" : "faces");
-      }
-    }
-    // A line load shows its edges and picks edges (M21.3, ADR-296).
-    const lineLoad = spec.loads.find((l) => l.id === id);
-    if (lineLoad?.type === "line") {
-      setEdgeSelection(new Set(lineLoad.edges));
-      setFilter("edges");
-    }
     else if (local?.scope === "bodies") setSelection(new Set(bodyFaces(local)));
-    const faces = facesOf(spec, id);
-    if (faces !== null) setSelection(new Set(faces));
+    if (local?.scope === "faces") setSelection(new Set(local.tags));
+    const scoped = scopedItemOf(spec, id);
+    if (scoped !== null) showHeld(scoped);
+  }
+
+  /**
+   * Shows what a support or load holds as the viewer's selection, in place of what was selected,
+   * and picks what it holds: a support on edges picks edges when it holds no faces (ADR-105), a
+   * line load edges (M21.3, ADR-296), a force what it acts on. An item that acts on whole bodies
+   * leaves the selection as it is.
+   */
+  function showHeld(item: Support | Load) {
+    const entities = pickedEntities(item);
+    if (entities.length === 0) return;
+    const held = heldBy(item);
+    setSelection(new Set(held.faces));
+    setEdgeSelection(new Set(held.edges));
+    setVertexSelection(new Set(verticesAt(held.points, setupVertices, systemUnit(unitSystem, "length"))));
+    setBodySelection(new Set());
+    const [only] = entities;
+    if (entities.length > 1) {
+      if (held.faces.length > 0) setFilter("faces");
+      else if (held.edges.length > 0) setFilter("edges");
+    } else if (only !== undefined && only !== "faces") setFilter(only);
+  }
+
+  /**
+   * A gesture in the viewer changed the selection. The open support or load takes the picks as
+   * they are made while it holds nothing yet (M22.21, ADR-400). What is being measured is no pick:
+   * neither the open item takes it nor the next one added, after the Measure panel is closed.
+   */
+  function pickByHand(entity: PickedEntity, next: Set<number>, gesture: PickGesture = {}) {
+    if (entity === "faces") setSelection(next);
+    else if (entity === "edges") setEdgeSelection(next);
+    else setVertexSelection(next);
+    if (gesture.measuring === true) return;
+    const byHand = picks.picked(entity, next, gesture.named);
+    const item = scopedItemOf(spec, selected);
+    if (spec === null || item === null || showGeometry || readOnly || heldWhy !== null) return;
+    if (!pickedEntities(item).includes(entity) || !picks.goesInto(item)) return;
+    const held = heldBy(item);
+    const own = entity === "vertices" ? verticesAt(held.points, setupVertices, systemUnit(unitSystem, "length")) : held[entity];
+    const tags = [...next].filter((tag) => byHand.has(tag) || own.includes(tag));
+    if (tags.length === 0 && holdsNothing(item)) return;
+    picks.follow(item);
+    picks.used();
+    edit(withPicks(spec, item.id, entity, tags, entity === "vertices" ? pointsOf(new Set(tags)) : []));
   }
 
   /** Saves an edit; when it removed the open item, its group (or the mesh) opens instead. */
@@ -1717,6 +1762,12 @@ function Workbench({
       }
       const local = localSizeOf(next, selected);
       if (local?.scope === "bodies") setSelection(new Set(bodyFaces(local)));
+      // What Pick gave the open item is its own, and an item emptied starts with nothing selected (M22.21).
+      const [before, after] = [scopedItemOf(spec, selected), scopedItemOf(next, selected)];
+      if (before !== null && after !== null && !sameSetup(heldBy(before), heldBy(after))) {
+        picks.used();
+        if (holdsNothing(after)) showHeld(after);
+      }
     }
     edit(next);
   }
@@ -1784,11 +1835,13 @@ function Workbench({
 
   /** Where the vertices selected in the viewer are, in the project's length unit (vertex sizes, M20.10f). */
   function pickedPoints() {
+    return pointsOf(vertexSelection);
+  }
+
+  /** Where these vertices are, in the project's length unit. */
+  function pointsOf(tags: ReadonlySet<number>) {
     const unit = systemUnit(unitSystem, "length");
-    const inUnit = (metres: number) => ({ value: Number(fromSi(metres, unit, "length").toPrecision(6)), unit });
-    return setupVertices
-      .filter((v) => vertexSelection.has(v.tag))
-      .map((v) => ({ x: inUnit(v.position[0]), y: inUnit(v.position[1]), z: inUnit(v.position[2]) }));
+    return setupVertices.filter((v) => tags.has(v.tag)).map((v) => vertexPoint(v.position, unit));
   }
 
   /** The centre of what the viewer has selected, in metres, or null with nothing selected (M20.10f). */
@@ -1865,27 +1918,36 @@ function Workbench({
   }
 
   /**
-   * Adds an item to a group; a new support, pressure or force takes the faces selected in the
-   * viewer, a line load the edges (M21.3), a pressure by formula the project's units.
+   * Adds an item to a group; a new support, pressure or force takes the faces picked in the
+   * viewer, a line load the edges (M21.3), a pressure by formula the project's units. Only what
+   * was picked by hand and no item has taken yet counts: never the faces that opening a body, an
+   * item or a message selected (M22.21, ADR-400). The viewer then shows what the new item holds.
    */
   function add(group: Group, type?: SupportType | LoadType) {
     if (readOnly) return setPrompt("edit");
     if (spec === null) return;
-    const faces = [...selection].sort((a, b) => a - b);
-    const edges = [...edgeSelection].sort((a, b) => a - b);
+    const faces = picks.free("faces");
+    const edges = picks.free("edges");
+    // What a click picks now: the open panel's own kind where it does not take the one chosen.
+    const taken = takesOf(spec, selected);
+    const picking = taken === null || taken.includes(filter) ? filter : taken[0];
     const units = { length: systemUnit(unitSystem, "length"), pressure: systemUnit(unitSystem, "pressure") };
     const added =
       group === "materials"
         ? addMaterial(spec)
         : group === "supports"
-          ? addSupport(spec, (type ?? "fixed") as SupportType, faces)
+          ? addSupport(spec, (type ?? "fixed") as SupportType, faces, edges)
           : addLoad(spec, (type ?? "pressure") as LoadType, faces, edges, units, {
-              picking: filter === "edges" || filter === "vertices" ? filter : "faces",
-              points: pickedPoints(),
+              picking: picking === "edges" || picking === "vertices" ? picking : "faces",
+              points: pointsOf(new Set(picks.free("vertices"))),
             });
     edit(added.spec);
     openItem(added.id, added.spec);
-    if (group === "loads" && type === "line") setFilter("edges");
+    setSettingsShown(true);
+    const item = scopedItemOf(added.spec, added.id);
+    if (item === null) return;
+    showHeld(item);
+    if (pickedEntities(item).length > 0) picks.used();
   }
 
   async function start() {
@@ -3840,16 +3902,16 @@ function Workbench({
         }
         result={showsResults && shownRun !== null ? { run: shownRun, ...shownChoice, units: resultUnits } : null}
         selection={selection}
-        onSelectionChange={setSelection}
+        onSelectionChange={(next, gesture) => pickByHand("faces", next, gesture)}
         takes={takes}
         filter={filter}
         onFilterChange={setFilter}
         edgeSelection={edgeSelection}
-        onEdgeSelectionChange={setEdgeSelection}
+        onEdgeSelectionChange={(next, gesture) => pickByHand("edges", next, gesture)}
         bodySelection={bodySelection}
         onBodySelectionChange={setBodySelection}
         vertexSelection={vertexSelection}
-        onVertexSelectionChange={setVertexSelection}
+        onVertexSelectionChange={(next, gesture) => pickByHand("vertices", next, gesture)}
         simulationId={setup.kind === "open" ? setup.id : null}
         onResultChange={(next) => setResultChoice((was) => ({ ...was, ...next }))}
         onSignedOut={signedOut}
@@ -3885,8 +3947,16 @@ function Workbench({
       )}
       <SettingsPanel
         unsaved={simulation.save.kind === "unsaved" || simulation.save.kind === "invalid" || simulation.save.kind === "failed"}
-        onSave={() => void commitSetup()}
-        onDiscard={simulation.discard}
+        openItem={selected}
+        onSave={() => {
+          picks.settled();
+          void commitSetup();
+        }}
+        onDiscard={() => {
+          picks.settled();
+          const item = scopedItemOf(simulation.discard(), selected);
+          if (item !== null) showHeld(item);
+        }}
         strip={keywordStrip()}
         note={
           setup.kind === "open" && !showGeometry && mode === "simple" && advancedNow.has(selected) ? (

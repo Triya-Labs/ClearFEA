@@ -1,4 +1,5 @@
 <!-- The browser tab's icon (M22.16): the ClearFEA mark in its small-size form. The band of elements and their
      edges are the mark's own (the Logo component of apps/web/src/layout/AppHeader.tsx), with heavier lines and
-     without the nodes, which blur into the edges at 16 px. Light and dark follow the browser. -->
+     without the nodes, which blur into the edges at 16 px. Light and dark follow the browser. After a change here, `node scripts/favicon.mjs` in apps/web
+     draws favicon.ico again, for the tabs that show a file or an answer in place of a page. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="2 1 44 46"><title>ClearFEA</title><style>.b{fill:#dbe7ff;stroke:#2563eb}.w{fill:none;stroke:#2563eb}@media (prefers-color-scheme:dark){.b{fill:#1b2f55;stroke:#5b9dff}.w{stroke:#5b9dff}}</style><path class="b" d="M39.3 11.1L27.5 4.3L14.0 6.7L5.2 17.2L5.2 30.8L14.0 41.3L27.5 43.7L39.3 36.9L31.3 30.1L25.6 33.4L19.2 32.2L15.1 27.2L15.1 20.8L19.2 15.8L25.6 14.6L31.3 17.9Z" stroke-width="3.6" stroke-linejoin="round"/><path class="w" d="M31.3 17.9L27.5 4.3L25.6 14.6M25.6 14.6L14.0 6.7L19.2 15.8M19.2 15.8L5.2 17.2L15.1 20.8M15.1 20.8L5.2 30.8L15.1 27.2M15.1 27.2L14.0 41.3L19.2 32.2M19.2 32.2L27.5 43.7L25.6 33.4M25.6 33.4L39.3 36.9L31.3 30.1" stroke-width="2.4" stroke-linejoin="round"/></svg>

@@ -8,6 +8,7 @@ import {
   acknowledgedWords,
   type CheckTopology,
   type HeldCheck,
+  heldFaceChecks,
   type MeshQuality,
   rigidModesWords,
   runChecks,
@@ -356,6 +357,111 @@ describe("the Warnings a run is held to (SPEC 1.4, M21.8)", () => {
       ...words(withMaterial(spec(), { youngsModulus: { value: 200, unit: "MPa" }, yieldStrength: { value: 350, unit: "MPa" }, tensileStrength: { value: 300, unit: "MPa" } })),
     ];
     for (const text of all) expect(text).not.toMatch(/\b(pass|passes|passed|fail|fails|failed|compliant|safe|unsafe|ok|good|bad|acceptable)\b/i);
+  });
+});
+
+describe("a load where a support holds the part, and a body held on every face (M22.21, ADR-400)", () => {
+  // The block with its edges: 11 between faces 1 and 2, 12 between 2 and 3, 13 on face 3 alone.
+  const block: CheckTopology = {
+    ...topology,
+    edges: [
+      { tag: 11, faces: [1, 2], points: [0, 0, 0.02, 0, 0.04, 0.02] },
+      { tag: 12, faces: [2, 3], points: [0.1, 0, 0.02, 0.1, 0.04, 0.02] },
+      { tag: 13, faces: [3], points: [0.1, 0.04, 0, 0.1, 0, 0] },
+    ],
+  };
+  const newton = (value: number) => ({ value, unit: "N" });
+  const vector = { x: newton(0), y: newton(0), z: newton(-1000) };
+  const clamp = (faces: number[], edges?: number[]) => ({ id: "fixed-1", type: "fixed" as const, name: "Fixed support 1", faces, ...(edges && { edges }) });
+  const force = (change: object) => ({ id: "force-1", type: "force" as const, name: "Force 1", faces: [], ...vector, ...change });
+  const pressure = (faces: number[]) => ({ id: "pressure-1", type: "pressure" as const, name: "Pressure 1", faces, magnitude: { value: 1, unit: "MPa" } });
+  const setup = (supports: SimulationSpec["supports"], loads: SimulationSpec["loads"], change: Partial<SimulationSpec> = {}) => ({ ...spec(), supports, loads, ...change });
+  const found = (s: SimulationSpec) => heldFaceChecks(s, block).map((c) => [c.severity, c.item, c.message]);
+
+  it("says nothing of loads and supports on faces of their own", () => {
+    expect(found(spec())).toEqual([]);
+    expect(found(setup([clamp([1])], [force({ faces: [3] }), pressure([2])]))).toEqual([]);
+  });
+
+  it("warns of a load on the support's own face, which changes no result", () => {
+    expect(found(setup([clamp([1])], [force({ faces: [1] })]))).toEqual([
+      [
+        "warning",
+        "force-1",
+        'Load "Force 1" acts only where fixed support "Fixed support 1" holds the part in every direction: all of it goes into the reactions, and it changes no displacement and no stress. Check which faces the load and the support are on.',
+      ],
+    ]);
+    // The same of a pressure, and where two supports hold its faces between them.
+    const held: SimulationSpec["supports"] = [clamp([1]), { id: "displacement-1", type: "displacement", name: "Pushed end", faces: [3], x: { value: 1, unit: "mm" }, y: { value: 0, unit: "mm" }, z: { value: 0, unit: "mm" } }];
+    expect(found(setup(held, [pressure([1, 3])]))[0]?.[2]).toContain('only where fixed support "Fixed support 1" and prescribed displacement "Pushed end" hold the part');
+  });
+
+  it("warns of the share of a total force that a held face takes, by area", () => {
+    // Faces 1 and 3 have the same area: half of the force is on the held one.
+    expect(found(setup([clamp([1])], [force({ faces: [1, 3] })]))).toEqual([
+      [
+        "warning",
+        "force-1",
+        'Load "Force 1": fixed support "Fixed support 1" holds 1 of the 2 faces it acts on in every direction. 50 % of the force, the share of that face by area, goes into the reactions and does not load the part. Take that face out of the load, unless this is meant.',
+      ],
+    ]);
+  });
+
+  it("notes a pressure of which some faces are held, which the others feel in full", () => {
+    expect(found(setup([clamp([1])], [pressure([1, 2, 3])]))).toEqual([
+      [
+        "info",
+        "pressure-1",
+        'Load "Pressure 1": fixed support "Fixed support 1" holds 1 of the 3 faces it acts on in every direction. What acts there goes into the reactions and changes no displacement and no stress.',
+      ],
+    ]);
+  });
+
+  it("reads the edges and vertices of a held face as held, and an edge held by itself", () => {
+    expect(found(setup([clamp([1])], [force({ edges: [11] })]))[0]?.[2]).toContain("Check which edges the load and the support are on.");
+    expect(found(setup([clamp([1])], [force({ edges: [11, 12] })]))[0]?.[2]).toContain("holds 1 of the 2 edges it acts on in every direction. The share of the load there goes into the reactions");
+    expect(found(setup([clamp([], [13])], [force({ edges: [13] })]))).toHaveLength(1);
+    expect(found(setup([clamp([1])], [force({ edges: [12, 13] })]))).toEqual([]);
+    const at = (x: number, y: number, z: number) => ({ x: { value: x, unit: "mm" }, y: { value: y, unit: "mm" }, z: { value: z, unit: "mm" } });
+    expect(found(setup([clamp([1])], [force({ points: [at(0, 0, 20)] })]))[0]?.[2]).toContain("Check which vertices");
+    expect(found(setup([clamp([1])], [force({ points: [at(100, 0, 20)] })]))).toEqual([]);
+  });
+
+  it("leaves out supports that leave a direction free, and what is suppressed", () => {
+    const partly: SimulationSpec["supports"][] = [
+      [{ id: "s", type: "frictionless", name: "S", faces: [1] }],
+      [{ id: "s", type: "elastic", name: "S", faces: [1], stiffness: { value: 1, unit: "N/mm³" } }],
+      [{ id: "s", type: "displacement", name: "S", faces: [1], x: { value: 0, unit: "mm" }, y: "free", z: { value: 0, unit: "mm" } }],
+      [{ id: "s", type: "cylindrical", name: "S", faces: [1], radial: "fixed", tangential: "free", axial: "fixed" }],
+      [{ ...clamp([1]), suppressed: true }],
+    ];
+    for (const supports of partly) expect(found(setup(supports, [force({ faces: [1] })]))).toEqual([]);
+    expect(found(setup([clamp([1])], [{ ...force({ faces: [1] }), suppressed: true }]))).toEqual([]);
+    const all: SimulationSpec["supports"] = [{ id: "s", type: "cylindrical", name: "S", faces: [1], radial: "fixed", tangential: "fixed", axial: "fixed" }];
+    expect(found(setup(all, [force({ faces: [1] })]))).toHaveLength(1);
+  });
+
+  it("warns of a body held on every face, by one support or by several between them", () => {
+    expect(found(setup([clamp([1, 2, 3])], []))).toEqual([
+      [
+        "warning",
+        "fixed-1",
+        'Fixed support "Fixed support 1" holds every face of Body 1 in every direction, so its whole surface is held and no load on its faces changes its displacements or its stresses. Take out the faces that should be free to move, unless this is meant.',
+      ],
+    ]);
+    const two = [clamp([1, 2]), { ...clamp([3]), id: "fixed-2", name: "Fixed support 2" }];
+    expect(found(setup(two, []))[0]).toEqual(["warning", "fixed-2", expect.stringContaining('Fixed support "Fixed support 1" and fixed support "Fixed support 2" hold every face of Body 1')]);
+    // A modal analysis takes no loads; its supports hold the body all the same.
+    expect(found(setup([clamp([1, 2, 3])], [], { analysis: "modal", modes: 6 }))[0]?.[2]).toContain("only its inside vibrates");
+    // A thermal analysis takes no supports.
+    expect(found(setup([clamp([1, 2, 3])], [], { analysis: "steady_thermal" }))).toEqual([]);
+  });
+
+  it("holds the run until acknowledged, and asks again once the load is on other faces", () => {
+    const run = (s: SimulationSpec) => runChecks({ spec: s, topology: block, held: null, mesh: null });
+    const [first] = unacknowledged(run(setup([clamp([1])], [force({ faces: [1] })])), []);
+    expect(first?.id).toMatch(/^supports:held-load:force-1@[0-9a-f]{8}$/);
+    expect(unacknowledged(run(setup([clamp([1])], [force({ faces: [1, 3] })])), [first?.id ?? ""])).toHaveLength(1);
   });
 });
 

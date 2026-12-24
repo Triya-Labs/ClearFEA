@@ -69,13 +69,16 @@ function checkQuantity(
  * system's unit is offered until one is chosen; a bare number is reported in the unit shown; a
  * number typed with a unit of the field's kind ("25 mm", "3 ksi") is reported converted, and
  * shown converted on Enter or when the field is left; while the text is refused the field gives
- * back the value it held when the edit began (ADR-206 item 8).
+ * back the value it held when the edit began (ADR-206 item 8). A value the panel holds for a field
+ * left empty (the 0 of a load's other components, M22.21) is drawn as a placeholder, so that what
+ * is typed there replaces it.
  */
 export function QuantityField({
   label,
   kind,
   value,
   onChange,
+  onRefused,
   hint,
   positive = false,
   help,
@@ -84,6 +87,12 @@ export function QuantityField({
   kind: QuantityKind;
   value: Quantity | null;
   onChange: (value: Quantity | null) => void;
+  /**
+   * Called for a text the field refuses when it was empty as the edit began, in place of giving
+   * back what it held: an empty field may stand for a value (a component left empty for 0), a
+   * text that cannot be read never does (M22.21).
+   */
+  onRefused?: () => void;
   hint?: ReactNode;
   /** Only values greater than zero are reported. */
   positive?: boolean;
@@ -95,7 +104,8 @@ export function QuantityField({
   const [text, setText] = useState(value === null ? "" : String(value.value));
   // A unit picked while the field is empty; until then the system's unit is offered.
   const [picked, setPicked] = useState<string | null>(null);
-  const unit = value?.unit ?? picked ?? systemDefault;
+  const empty = text.trim() === "";
+  const unit = (empty ? (picked ?? value?.unit) : (value?.unit ?? picked)) ?? systemDefault;
   const checked = checkQuantity(text, kind, unit, positive);
   const problem = "problem" in checked ? checked.problem : undefined;
   // While a value typed with its unit waits to be shown converted, the row says what it is.
@@ -105,11 +115,16 @@ export function QuantityField({
   const before = useRef(value);
   // Whether a value has been reported since `before` was taken.
   const reported = useRef(false);
+  // Whether the field showed no value when this edit began.
+  const blank = useRef(empty);
   const commit = (nextText: string, nextUnit: string) => {
     const next = checkQuantity(nextText, kind, nextUnit, positive);
     if ("value" in next) {
       onChange(next.value === null ? null : { value: next.value, unit: nextUnit });
       reported.current = true;
+    } else if (onRefused !== undefined && (blank.current || before.current === null)) {
+      onRefused();
+      reported.current = false;
     } else if (reported.current) {
       onChange(before.current);
       reported.current = false;
@@ -117,6 +132,7 @@ export function QuantityField({
   };
   const begin = () => {
     before.current = value;
+    blank.current = empty;
     reported.current = false;
   };
   const showConverted = () => {
@@ -141,6 +157,7 @@ export function QuantityField({
           className="ui-quantity-value"
           inputMode="decimal"
           value={text}
+          placeholder={empty && value !== null ? String(value.value) : undefined}
           aria-invalid={problem !== undefined}
           aria-describedby={described(reason !== undefined && `${id}-reason`, hint !== undefined && `${id}-hint`)}
           onChange={(event) => {
@@ -634,6 +651,7 @@ export function FacesField({
   onChange,
   name,
   scoping,
+  live,
 }: {
   faces: readonly number[];
   selection: ReadonlySet<number>;
@@ -642,6 +660,8 @@ export function FacesField({
   name?: string;
   /** The scoping method, when the item can be scoped by a saved selection (M20.10d). */
   scoping?: Scoping;
+  /** Whether a click in the viewer goes straight into the item (`TagsField`). */
+  live?: boolean;
 }) {
   return (
     <TagsField
@@ -651,6 +671,7 @@ export function FacesField({
       noun={{ label: "Faces", one: "face", many: "faces" }}
       name={name}
       scoping={scoping}
+      live={live}
     />
   );
 }
@@ -660,6 +681,8 @@ export function FacesField({
  * takes them from the viewer's selection (the drawing of ADR-348). Which they are, and what the
  * field has to say about an empty or a scoped list, is behind its ? mark. `name` is the row's
  * name where the panel calls it otherwise ("Geometry"); the noun's label names it by default.
+ * With `live`, the item holds nothing yet and takes each click in the viewer as it is made
+ * (M22.21): the row says to click, and needs no Pick.
  */
 export function TagsField({
   tags,
@@ -668,6 +691,7 @@ export function TagsField({
   noun,
   name = noun.label,
   scoping,
+  live = false,
 }: {
   tags: readonly number[];
   selection: ReadonlySet<number>;
@@ -676,17 +700,21 @@ export function TagsField({
   name?: string;
   /** The scoping method, when the item can be scoped by a saved selection (M20.10d). */
   scoping?: Scoping;
+  live?: boolean;
 }) {
   const picked = [...selection].sort((a, b) => a - b);
   const same = picked.length === tags.length && picked.every((tag) => tags.includes(tag));
   const by = scopedBy(scoping);
   const list = [...tags].sort((a, b) => a - b).join(", ");
+  const asks = live && by === null && tags.length === 0 && picked.length === 0;
   let hint: string | undefined;
   if (by !== null) {
     hint =
       tags.length === 0
         ? `None yet: saved selection "${by.name}" holds no ${noun.many}.`
         : `The ${noun.many} of saved selection "${by.name}": change what it holds under Saved selections, or pick in the viewer instead.`;
+  } else if (asks) {
+    hint = `Each ${noun.one} clicked in the viewer is added; a second click takes it out again.`;
   } else if (tags.length === 0) {
     hint = `None yet. Click ${noun.many} in the viewer, then use them here.`;
   } else {
@@ -699,13 +727,13 @@ export function TagsField({
       <ScopingChoice scoping={scoping} label={noun.label} />
       <PropertyRow name={name} help="scope" hint={hint} hintId={`${id}-hint`}>
         {tags.length === 0 ? (
-          <RowText muted>None yet</RowText>
+          <RowText muted>{asks ? `Click the ${noun.many}` : "None yet"}</RowText>
         ) : (
           <span className="ui-row-text ui-figures" title={`${noun.label} ${list}`}>
             {tags.length} {tags.length === 1 ? noun.one : noun.many}
           </span>
         )}
-        {by === null && (
+        {by === null && !asks && (
           <span className="ui-row-end">
             <Button
               kind="quiet"

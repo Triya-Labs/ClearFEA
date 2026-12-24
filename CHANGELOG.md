@@ -29,6 +29,8 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - **Help.** The known limitations page, the About box with the version running and the licences of everything ClearFEA runs on, and the roadmap of what comes after the launch scope.
 - **Where a server offers them.** The workbench shows a server's own words on sign-in and on a refused job, with when to try again; a load indicator beside Run; Publish on a finished run; a server's links in the footer.
 - **For administrators.** An admin role; a failed job reclassified as a fault in ClearFEA gives its solver time back; time granted to a person, with a reason; an account deleted on request; queue, storage and per-job time limits as settings.
+- **When something goes wrong with the page.** A page that stops on a fault says so and offers to reload, instead of an empty window; what was saved is kept, and meshes and runs go on. After a new version of ClearFEA goes live, a page of the version before that misses a file reloads by itself. The model is drawn again by itself after the browser resets its graphics, as it can when a laptop wakes.
+- **Browser tabs, Back and reload.** The browser's tab names the open project, so two projects can be told apart. Usage and Profile have an address each: Back returns to the project as it was left, and a reload keeps the page open.
 
 ### Changed
 
@@ -57,6 +59,11 @@ Everything merged since 0.10.0. It is released with the launch tag.
 - A mesh size smaller than the model's tolerance is warned of before Generate.
 - A queued run that no solver slot of the machines taking work has the memory for says so on the Run panel and in the job strip, with no start time it cannot keep, where before it showed an expected start like any other.
 - The list of runs no longer says "Same setup as Run 1" of a run whose load cases, combinations, output requests, frequency range or element integration were changed: it names each, and every mesh setting that changed.
+- A new support or load takes only the faces, edges or vertices you picked yourself, and starts empty otherwise. Before, it took whatever was highlighted: a support added after opening a body held the whole body, and a load added after a support stood on the support's own face, which gives a wrong result that looks right. An item that is still empty now takes the faces you click.
+- A load that acts only where a support holds every direction, and a body held on every face, are Warnings before a run.
+- Enter after a ribbon command saves the new item instead of adding a second one.
+- A force, a line load, a bearing load, gravity, an acceleration and a remote load no longer ask for a zero in each empty component: an empty component is 0 once another has a value.
+- A force on edges or vertices takes the edges or vertices selected, where the button before took faces alone.
 - A classification line that ends on a face bonded to another body is read in the wall it runs through. Its last point was read in the body beyond the bond, and the line warned of crossing two bodies.
 - A run opened by a share link reads on a phone and a tablet: the model as wide as the screen, its tools and legend under it on a phone, then the results and the run record. Before, most of the page was beside the screen.
 - The label of a smallest, largest or probed value near the right edge of the model view is no longer cut.

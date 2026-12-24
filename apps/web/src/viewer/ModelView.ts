@@ -279,6 +279,8 @@ export type ModelViewEvents = {
    * section was clicked: the triangle's three vertices there and the click's weights on them.
    */
   onPoint?: (point: PickedPoint) => void;
+  /** The browser took the graphics away (false), and the model is not drawn, or gave them back (true), and it is. */
+  onGraphics?: (drawing: boolean) => void;
 };
 
 /** A point clicked on the model or on the cut plane's section: where it lies in a triangle of
@@ -502,6 +504,9 @@ export class ModelView {
     canvas.addEventListener("pointerup", this.pointerUp);
     canvas.addEventListener("contextmenu", this.contextMenu);
     canvas.addEventListener("dblclick", this.doubleClick);
+    // After the renderer's own two listeners, which make its state anew: it draws nothing by itself.
+    canvas.addEventListener("webglcontextlost", this.graphicsLost);
+    canvas.addEventListener("webglcontextrestored", this.graphicsBack);
 
     this.resize = new ResizeObserver(() => this.fitCanvas());
     this.resize.observe(container);
@@ -1308,7 +1313,18 @@ export class ModelView {
     return { image, markers, axes };
   }
 
+  /** The browser took the graphics away (a laptop woke, a driver was restarted): the canvas is empty. */
+  private readonly graphicsLost = (): void => this.events.onGraphics?.(false);
+
+  /** The browser gave them back: the scene is all here, and is drawn again as it was (M22.25). */
+  private readonly graphicsBack = (): void => {
+    this.events.onGraphics?.(true);
+    this.requestRender();
+  };
+
   dispose(): void {
+    this.renderer.domElement.removeEventListener("webglcontextlost", this.graphicsLost);
+    this.renderer.domElement.removeEventListener("webglcontextrestored", this.graphicsBack);
     this.stopSwing();
     cancelAnimationFrame(this.frame);
     this.resize.disconnect();

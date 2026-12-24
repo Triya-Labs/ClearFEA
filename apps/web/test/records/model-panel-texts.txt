@@ -18,16 +18,13 @@
 ; values in
 A Cartesian system: x along the x direction, y at right angles to it in the plane of the two directions, z at right angles to both (right-handed). Directions are in global axes and of any length.
 A direction in the x-y plane
-A force and a moment acting at a reference point, carried to the faces they are attached to. The faces stay free to deform, and the force also turns them about the point when it is off their centre. Enter 0 for a component it does not have.
 A force carried by cylindrical faces as a pin or shaft carries it: a pressure p0 cos θ normal to the faces on the half the force pushes on and none on the other half, adding up to the force. On a hole it pushes outwards, on a shaft inwards. The axis is found from the mesh, and the force must be at right angles to it. Select every face of the hole or shaft: a round face is often two halves.
-A force per unit length along edges, the same at every point, along the axes, global or of a coordinate system: the total is the force per length × the edges' length. The stresses right at the edges are not meaningful, since the force is on a line; read them a little away. Enter 0 for a component it does not have.
 A local coordinate system gives a force, a remote load, gravity or a prescribed displacement its directions, for example along a sloping face. Everything else stays in the global axes.
 A pair found again keeps its review, a new pair is detected and a pair no longer found leaves the list. The preparation and its faces do not change.
 A plane of symmetry of the model: each flat face is held against moving along its normal and slides freely in its plane, as the other half of a symmetric part would hold it. The solver gets the same as a frictionless support. Loads and supports must be symmetric about the plane too.
 A point on the axis (global coordinates)
 A point on the free surface (global coordinates)
 A pressure that varies over the faces, p(x, y, z) of the position in the global axes on the undeformed faces, normal to each face: positive pushes on the face towards the body, negative pulls. Where it changes sign or falls to zero inside an element face, the face is split so that the change is followed. Water up to z = h in metres, for example, is max(0, 9.81 * (h - z)) in kPa with x, y and z in m.
-A total force along the axes, global or of a coordinate system. On faces it is spread in proportion to their area (a uniform traction), on edges in proportion to their length, and on vertices shared equally between them. On an edge or a vertex the force is on a line or a point, so the stresses right there are not meaningful; read them a little away. Enter 0 for a component it does not have.
 A total heat crossing the faces, in W: spread over them as the same heat flux everywhere, the heat flow over their area. Positive into the body, negative out of it. Heat flows and heat fluxes on the same face add up.
 Above 0 and at most 1, for example 0.8 for oxidised steel.
 Acceleration of gravity

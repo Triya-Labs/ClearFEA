@@ -673,13 +673,23 @@ export function VerticesField({
   picked,
   onChange,
   help = "meshSize",
+  live = false,
 }: {
   points: readonly AxisPoint[];
   picked: readonly AxisPoint[];
   onChange: (points: AxisPoint[]) => void;
   /** The user guide's topic of its help link. */
   help?: HelpTopic;
+  /** Whether the item holds nothing yet and takes each click in the viewer as it is made (M22.21). */
+  live?: boolean;
 }) {
+  if (live && points.length === 0 && picked.length === 0) {
+    return (
+      <PropertyRow name="Vertices" help={help} hint="Each vertex clicked in the viewer is added; a second click takes it out again.">
+        <span className="ui-row-text ui-row-muted">Click the vertices</span>
+      </PropertyRow>
+    );
+  }
   return (
     <PropertyRow
       name="Vertices"

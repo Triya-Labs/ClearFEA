@@ -171,6 +171,26 @@ test("E-13: the four workspaces by the switcher, the keys and the tree", async (
     await expectWorkspace(page, "Prepare");
   });
 
+  await test.step("the browser resets its graphics: the model is drawn again by itself (M22.25)", async () => {
+    await page.mouse.move(0, 0);
+    const canvas = page.locator(".viewer-canvas canvas");
+    const drawn = await canvas.screenshot();
+    // What a laptop that wakes does to the page, by WebGL's own extension for trying it.
+    const graphics = (call: "loseContext" | "restoreContext") =>
+      canvas.evaluate((element: HTMLCanvasElement, name) => {
+        const kept = window as unknown as { graphics?: WEBGL_lose_context | null };
+        kept.graphics ??= element.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+        if (!kept.graphics) throw new Error("The canvas has no WebGL context to take away.");
+        kept.graphics[name]();
+      }, call);
+    await graphics("loseContext");
+    await expect.poll(async () => (await canvas.screenshot()).equals(drawn), "the model is gone with the graphics").toBe(false);
+    await expect(page.getByText("The browser reset its graphics and has not started them again")).toBeVisible();
+    await page.screenshot({ path: `${OUT}/e13-graphics-lost.png` });
+    await graphics("restoreContext");
+    await expect.poll(async () => (await canvas.screenshot()).equals(drawn), "the same picture, with the pointer left alone").toBe(true);
+  });
+
   const end = await faceWithBox(page, [0.04, 0, 0], [0.04, 0.02, 0.01]);
   const top = await faceWithBox(page, [0, 0, 0.01], [0.04, 0.02, 0.01]);
   const selection = page.getByRole("region", { name: "Selected faces", exact: true });
