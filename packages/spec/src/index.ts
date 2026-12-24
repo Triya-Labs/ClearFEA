@@ -215,6 +215,7 @@ export {
   systemAxes,
   type Vector3,
 } from "./coordinates";
+export { elementWords, type MeshElementType, meshElementTypes, orderWords, runElementTypes } from "./elements";
 export { frameAxes, localValues, ON_AXIS, type ResultFrame, rotateTensor, rotateVector } from "./localComponents";
 export { checkUnitsTable, isUnitSystem, systemUnit, unitsTable } from "./units";
 export { type Validation, validator } from "./validate";

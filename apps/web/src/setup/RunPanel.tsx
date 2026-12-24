@@ -45,6 +45,7 @@ import {
   DEFAULT_STOP_MULTIPLIER,
   dofsPerNode,
   type ElementOrder,
+  elementWords,
   estimatorTable,
   frozenRunSolver,
   heldBodiesSentence,
@@ -73,6 +74,7 @@ import {
   type RunFileName,
   type ResultComponents,
   type RunView,
+  runElementTypes,
   SOLVER_LABELS,
   SOLVERS,
   solidBlock,
@@ -1332,7 +1334,6 @@ function version(value: string | number | null): string {
   return value === null ? "not recorded" : String(value);
 }
 
-export const ORDERS = { 1: "linear tetrahedra (4 nodes)", 2: "quadratic tetrahedra (10 nodes)" } as const;
 
 /**
  * What a run copied from an example says of it (M19.7c): which example, and that no solver ran
@@ -1563,7 +1564,7 @@ function RunRecord({ run, open }: { run: RunView; open: boolean }) {
         </ReadRow>
       )}
       <ReadRow name="Mesh" figures>
-        {meshSizeText(mesh)}, {ORDERS[mesh.order]}; {count(mesh.elementCount)} elements, {count(mesh.nodeCount)} nodes
+        {meshSizeText(mesh)}, {elementWords(runElementTypes(mesh))}; {count(mesh.elementCount)} elements, {count(mesh.nodeCount)} nodes
       </ReadRow>
       <ReadRow
         name="Solver"

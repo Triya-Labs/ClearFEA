@@ -2253,7 +2253,7 @@ describe("run", () => {
   // never. The mesh of these tests has 4,000 elements, so the share is 8 of them. Its one body
   // counts the same warned elements, as the mesh job writes since M20.36 (ADR-266).
   function gated(
-    verdict: "warn" | "fail",
+    verdict: "pass" | "warn" | "fail",
     warned = 10,
     bodies: NonNullable<MeshView["quality"]>["bodies"] = [{ tag: 1, element: "C3D10", elements: 4000, warnedElements: warned }],
   ): MeshView["quality"] {
@@ -2459,6 +2459,24 @@ describe("run", () => {
     expect(settings().getByTestId("run-warnings").textContent).toBe("1 to accept at Run");
     fireEvent.click(settings().getByRole("button", { name: "Run" }));
     expect(await screen.findByRole("dialog", { name: "Run with 1 warning" })).toBeTruthy();
+  });
+
+  it("says a swept mesh is of 20-node hexahedra, in its panel and in the record of its run (M22.26)", async () => {
+    const swept = mesh({ quality: gated("pass", 0, [{ tag: 1, element: "C3D20", elements: 4000 }]) });
+    const solved = run({ status: "succeeded", stage: null, finishedAt: "2026-10-15T12:01:00.000Z" });
+    serve(
+      routes([simulation(supported)], {
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: swept }] } },
+        "GET /api/simulations/s1/runs": { status: 200, json: { runs: [{ ...solved, mesh: { ...solved.mesh, elementTypes: ["C3D20"] } }] } },
+        "GET /api/runs/r1/log?after=0": { status: 200, json: { text: "", next: 0, more: false } },
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Mesh 1/ }));
+    expect(await settings().findByText("Second (20-node hexahedra)")).toBeTruthy();
+    fireEvent.click(tree().getByRole("button", { name: /^Run 1, / }));
+    const record = within(await settings().findByLabelText("Run record"));
+    expect(record.getByText("5 mm, quadratic hexahedra (20 nodes); 4,000 elements, 7,108 nodes")).toBeTruthy();
   });
 
   it("never runs on a failed mesh, and names the rows that failed (M20.9a)", async () => {

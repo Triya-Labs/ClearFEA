@@ -4,7 +4,7 @@
 // of its results: the viewer with the quantity, shape and units chosen here, the result figures
 // and the run's record without its cost. Nothing on it changes data; choices last until reload.
 
-import { analysisKinds, meshSizeText, type SharedRunResponse } from "@clearfea/spec";
+import { analysisKinds, elementWords, meshSizeText, runElementTypes, type SharedRunResponse } from "@clearfea/spec";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSharedRun, sharedSource } from "../api/shareLinks";
 import { Logo } from "../layout/AppHeader";
@@ -12,7 +12,7 @@ import { StatusBar } from "../layout/StatusBar";
 import { useTheme } from "../layout/theme";
 import { Viewer } from "../layout/Viewer";
 import { useDisplayUnits } from "../setup/displayUnits";
-import { ORDERS, type ResultChoice, RunResults, utc } from "../setup/RunPanel";
+import { type ResultChoice, RunResults, utc } from "../setup/RunPanel";
 import { HelpMark } from "../ui";
 import { UnitSystemProvider } from "../units/system";
 import "../home/screens.css";
@@ -120,7 +120,7 @@ export function SharedRunPage({ token }: { token: string }) {
             )}
             <dt>Mesh</dt>
             <dd>
-              {meshSizeText(run.mesh)}, {ORDERS[run.mesh.order]}; {count(run.mesh.elementCount)}{" "}
+              {meshSizeText(run.mesh)}, {elementWords(runElementTypes(run.mesh))}; {count(run.mesh.elementCount)}{" "}
               elements, {count(run.mesh.nodeCount)} nodes
             </dd>
             <dt>ClearFEA</dt>

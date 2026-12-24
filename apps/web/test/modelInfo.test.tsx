@@ -127,6 +127,13 @@ describe("Model info (SPEC 13.3, M19.12d)", () => {
     expect([values.Nodes, values.Elements, notes.Elements]).toEqual(["1,234,567", "765,432", "Quadratic tetrahedra (10 nodes)"]);
   });
 
+  it("names the hexahedra of a mesh whose bodies were swept (M22.26)", () => {
+    const spec = { ...knownSetup(), mesh: { ...knownSetup().mesh, order: 2 as const } };
+    const quality = { bodies: [{ tag: 1, element: "C3D20", elements: 48 }, { tag: 2, element: "C3D20", elements: 48 }] } as unknown as MeshView["quality"];
+    const { notes } = read(modelInfo({ topology: twoBoxes, spec, mesh: meshOf({ order: 2, quality }), unitSystem: METRIC }));
+    expect(notes).toEqual({ Elements: "Quadratic hexahedra (20 nodes)" });
+  });
+
   it("gives the analysis type of the setup", () => {
     for (const [analysis, name] of [
       ["steady_thermal", "Steady-state thermal"],

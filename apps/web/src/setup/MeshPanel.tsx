@@ -18,10 +18,12 @@ import {
   type LocalMeshSize,
   type LocalSizeBehaviour,
   localScopes,
+  meshElementTypes,
   type MeshQuality,
   type MeshSettings,
   meshSizeText,
   type MeshView,
+  orderWords,
   type SimulationSpec,
 } from "@clearfea/spec";
 import { Check, Grid3x3, Plus, Ruler } from "lucide-react";
@@ -526,7 +528,7 @@ export function MeshPanel({
           <ReadRow name="Element size" figures>
             {meshSizeText(mesh)}
           </ReadRow>
-          <ReadRow name="Order">{mesh.order === 2 ? "Second (10 nodes)" : "First (4 nodes)"}</ReadRow>
+          <ReadRow name="Order">{orderWords(mesh.order, meshElementTypes(mesh))}</ReadRow>
           <ReadRow name="Local sizes" figures>
             {mesh.local.length === 0 ? "None" : mesh.local.map((l) => `${l.size.value} ${l.size.unit}`).join(", ")}
           </ReadRow>
