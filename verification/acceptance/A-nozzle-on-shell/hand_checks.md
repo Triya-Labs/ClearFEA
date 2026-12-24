@@ -90,9 +90,13 @@ At x = 450 (285 mm past the pad's edge, five decay lengths √(R t) = 55 mm), un
 | Axial, inside | 29.508 | 29.93 (+1.4 %) | 29.94 (+1.5 %) |
 | Von Mises, inside | 54.57 | 55.01 (+0.8 %) | 55.08 (+0.9 %) |
 
-The 12 mm mesh puts one quadratic element through the 10 mm wall, which reads the hoop stress
-about 1 percent low at the outside and high at the inside; the two codes agree with each other
-within 0.2 percent. The local size on the nozzle and pad does not change these values.
+The hoop stress reads about 1 percent low at the outside and high at the inside; the two codes
+agree with each other within 0.2 percent, and the local size on the nozzle and pad does not change
+these values. (Corrected 2026-12-24, M22.19: this was put down to the one quadratic element
+through the wall. It is the shell going out of round about its opening. The mean of 36 lines round
+the shell gives Lamé's membrane and bending to 0.01 MPa, on the 15 mm tet10 mesh and on two
+hexahedra through the wall alike: `swept-shell/swept_shell.md`, "Classification lines at the
+junction".)
 
 On the held side, the shell also carries the piping load to the held end as a beam. At x = −400
 the section's axial force is 565.487 + 4 = 569.487 kN, a mean axial stress of 29.72 over the wall's
@@ -193,6 +197,10 @@ What differs, and why the methods are expected to:
   the pad are much higher than that sum (σθ 155 at C, outside, +8 against 49.7 + 61.0 = 110.7),
   because the opening concentrates the pressure's hoop stress, which WRC 107 leaves to
   separate rules for openings.
+
+The stress classification lines at the pad's edge read the same comparison as membrane and
+bending, on case A's mesh and on the swept shell's (`swept-shell/swept_shell.md`, "Classification
+lines at the junction"; M22.19).
 
 ## 5. FreeCAD FEM
 
