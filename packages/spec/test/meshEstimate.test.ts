@@ -138,3 +138,23 @@ describe("the faces the size is estimated from", () => {
     expect(elements(block({ bendRadius: 0.002 }))).toBeGreaterThan(1.5 * elements(block({})));
   });
 });
+
+describe("a swept body's range", () => {
+  it("is no wider than nine times from end to end, and holds a plain cube's mesh (M24.39, ADR-412)", () => {
+    const { elements, nodes } = estimatorTable.meshSize.order2;
+    for (const { hexahedraRange } of [elements, nodes]) expect(hexahedraRange[1] / hexahedraRange[0]).toBeLessThan(9);
+    // A 50 mm cube at a new simulation's own settings, which came out at 6,859 hexahedra.
+    const faces = [1, 2, 3, 4, 5, 6].map((tag) => ({ tag, area: 0.0025, bodies: [1] }));
+    const cube = {
+      size: 0.05 * Math.sqrt(3),
+      gapReach: 0.005 * Math.sqrt(3),
+      bodies: [{ tag: 1, volume: 0.05 ** 3, faces: [1, 2, 3, 4, 5, 6], sweep: { class: "one_to_one" } }],
+      faces,
+    } as unknown as Topology;
+    const before = meshBeforeGenerate({ size: null, order: 2, method: "automatic", sizing: { fineness: 5, preset: "mechanical" } }, cube);
+    expect(before?.swept).toBe(1);
+    expect(before?.size.elements.low).toBeLessThanOrEqual(6859);
+    expect(before?.size.elements.high).toBeGreaterThanOrEqual(6859);
+    expect(before?.size.elements.high).toBeLessThan(5 * 6859);
+  });
+});

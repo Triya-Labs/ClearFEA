@@ -548,7 +548,7 @@ export interface Topology {
    */
   edges?: TopologyEdge[];
   /**
-   * Metres: every face whose narrowest gap (TopologyFace.gap) is under this has it recorded; a wider gap may not be. Zero when the search ran out of its time before it had finished with the narrowest. Absent for geometries imported before M24.39, whose gaps were not looked for.
+   * Metres: every face whose narrowest gap (TopologyFace.gap) is under this has it recorded; a wider gap may not be. Zero when the search ran out of its time before it had finished with the narrowest. Absent for geometries imported before M24.39, whose gaps were not looked for, and where the search ran out of its time before it found one.
    */
   gapReach?: number;
   healing?: Healing1;

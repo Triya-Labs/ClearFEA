@@ -36,10 +36,10 @@ function rangeSource(estimate: BeforeGenerate): string {
   const swept =
     estimate.swept === 0
       ? ""
-      : ` ${estimate.swept === 1 ? "One body is" : `${estimate.swept} bodies are`} counted as swept into hexahedra; a body that gets tetrahedra instead has more elements.`;
+      : ` ${estimate.swept === 1 ? "One body is" : `${estimate.swept} bodies are`} counted as swept into hexahedra, whose range is wider and holds about 9 in 10; a body that gets tetrahedra instead has more elements, often many times more.`;
   const older = estimate.gapsKnown
     ? ""
-    : " This geometry was imported before ClearFEA looked for a part's narrow gaps, so the range is less certain; upload the file again for a closer one.";
+    : " The narrow gaps of this geometry are not known, so the range is less certain; if it was imported before ClearFEA looked for them, upload the file again for a closer one.";
   return (
     "Estimated from the bodies' volumes, their faces' areas and curvature, the thin walls and narrow slots beside them and the sizes of the settings, " +
     `by a formula fitted on meshes of ClearFEA's test parts and of public models of machined parts; about 95 in 100 of the first are inside the range, and about 8 in 10 of the second.${older}${swept}`

@@ -304,7 +304,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/TopologyEdge" }
         },
-        "gapReach": { "description": "Metres: every face whose narrowest gap (TopologyFace.gap) is under this has it recorded; a wider gap may not be. Zero when the search ran out of its time before it had finished with the narrowest. Absent for geometries imported before M24.39, whose gaps were not looked for.", "type": "number", "minimum": 0 },
+        "gapReach": { "description": "Metres: every face whose narrowest gap (TopologyFace.gap) is under this has it recorded; a wider gap may not be. Zero when the search ran out of its time before it had finished with the narrowest. Absent for geometries imported before M24.39, whose gaps were not looked for, and where the search ran out of its time before it found one.", "type": "number", "minimum": 0 },
         "healing": { "description": "Absent for geometries imported before M20.2b.", "$ref": "#/$defs/Healing" },
         "check": { "description": "Absent for geometries imported before M20.2b.", "$ref": "#/$defs/CheckReport" },
         "smallFeatures": {

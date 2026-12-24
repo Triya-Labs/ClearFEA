@@ -436,7 +436,7 @@ Upload the STEP file again for it here, or open Mass properties
 Isolate in the viewer
 Open the material
 # src/setup/EstimateCard.tsx
-counted as swept into hexahedra; a body that gets tetrahedra instead has more elements.
+counted as swept into hexahedra, whose range is wider and holds about 9 in 10; a body that gets tetrahedra instead has more elements, often many times more.
 One body is
 Estimated from the bodies' volumes, their faces' areas and curvature, the thin walls and narrow slots beside them and the sizes of the settings,
 by a formula fitted on meshes of ClearFEA's test parts and of public models of machined parts; about 95 in 100 of the first are inside the range, and about 8 in 10 of the second.

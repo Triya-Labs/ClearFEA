@@ -244,7 +244,9 @@ def folds_of(gmsh: ModuleType, edges: set[int]) -> tuple[list[sharp_edges.Fold],
 def gaps_of(gmsh: ModuleType, size: float) -> FaceGaps | None:
     """The narrowest gap beside each face of the model loaded in Gmsh (M24.39, ADR-412), by the
     model's own tags, for the estimate of a mesh before it is made. The search never fails the
-    job: where it cannot be made, the log says so and the topology says nothing of gaps."""
+    job: where it cannot be made, the log says so and the topology says nothing of gaps. It
+    says nothing of them either where the search ran out of time before it found one: a reach with
+    no gap would read as a part that has none."""
     try:
         started = time.monotonic()
         found = face_gaps(gmsh, size)
@@ -261,7 +263,7 @@ def gaps_of(gmsh: ModuleType, size: float) -> FaceGaps | None:
             else f" (the search's time ran out: every gap under {found.reach:.3g} m was found)"
         ),
     )
-    return found
+    return found if found.gaps or found.reach >= WIDEST * size else None
 
 
 def finish(job_dir: Path) -> dict[str, Any]:

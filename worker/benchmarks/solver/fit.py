@@ -1092,6 +1092,11 @@ SIZE_TERMS = ("tetrahedraVolume", "tetrahedraArea", "hexahedraVolume", "hexahedr
 #: hold the share between them.
 SIZE_RANGE_TAILS = (0.025, 0.975)
 SIZE_RANGE_QUANTILE = SIZE_RANGE_TAILS[1] - SIZE_RANGE_TAILS[0]
+#: The same for swept bodies. A thin wall or a small feature of the section holds the elements of a
+#: coarse sweep down everywhere, which the model does not follow: the eight of the benchmark's 83
+#: meshes over this end are 4.7 to 20 times the middle, seven of them at fineness 1 and 3. An end
+#: that held them would say of every plain block that it may come out ten times larger.
+SWEPT_RANGE_TAILS = (0.025, 0.9)
 #: How far small elements reach from a face that is sized below the largest element (M24.39,
 #: ADR-412), chosen on the benchmark's meshes: ``nearGap``, the depth beside a narrow gap that is
 #: meshed at the gap's own size, in gaps; ``rim``, how much of the zone lies past the face's edges,
@@ -1248,8 +1253,9 @@ def fit_mesh_size(sizes: dict) -> dict:
     nodes as a sum of the four terms of ``size_features`` with fitted coefficients, scaled so that
     half the meshes come out larger, and the ranges of measured over fitted between the quantiles
     SIZE_RANGE_TAILS: of the meshes of tetrahedra, of the same meshes worked out without their
-    gaps and bends, and of the meshes all swept. Of the meshes of tetrahedra each source of parts
-    counts the same (``source_weights``); those swept are the corpus's but for a few."""
+    gaps and bends, and, between SWEPT_RANGE_TAILS, of the meshes all swept. Of the meshes of
+    tetrahedra each source of parts counts the same (``source_weights``); those swept are the
+    corpus's but for a few."""
     parts = {part["part"]: part for part in sizes["parts"]}
     model: dict[str, dict] = {}
     for order in (1, 2):
@@ -1303,7 +1309,7 @@ def fit_mesh_size(sizes: dict) -> dict:
                 },
                 "range": _range(ratios(tetrahedral), weights["tetrahedra"]),
                 "rangeWithoutGaps": _range(ratios(tetrahedral, blind), weights["tetrahedra"]),
-                "hexahedraRange": _range(ratios(whole), weights["hexahedra"])
+                "hexahedraRange": _range(ratios(whole), weights["hexahedra"], SWEPT_RANGE_TAILS)
                 if any(whole)
                 else [1.0, 1.0],
             }
@@ -1331,9 +1337,11 @@ def fit_mesh_size(sizes: dict) -> dict:
     }
 
 
-def _range(ratios: list[float], weights: list[float]) -> list[float]:
-    """The two ends SIZE_RANGE_TAILS of ``ratios`` by their weights, to three digits."""
-    return [float(f"{weighted_quantile(ratios, weights, tail):.3g}") for tail in SIZE_RANGE_TAILS]
+def _range(
+    ratios: list[float], weights: list[float], tails: tuple[float, float] = SIZE_RANGE_TAILS
+) -> list[float]:
+    """The two ends ``tails`` of ``ratios`` by their weights, to three digits."""
+    return [float(f"{weighted_quantile(ratios, weights, tail):.3g}") for tail in tails]
 
 
 def table(

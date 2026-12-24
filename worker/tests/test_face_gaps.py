@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from clearfea_worker.prep import importing
-from clearfea_worker.prep.face_gaps import WIDEST, FaceGaps, face_gaps
+from clearfea_worker.prep.face_gaps import WIDEST, FaceGaps, _candidates, face_gaps
 from clearfea_worker.spec.geometry_schema import Topology
 
 
@@ -110,6 +110,42 @@ def test_each_faces_narrowest_gap_is_the_engines(name: str) -> None:
         assert engine, "the model has gaps to find"
 
 
+def pin_fins(o: Any) -> None:
+    # Eight by eight square pins 4 mm apart on a base, 326 faces: more pairs within reach of each
+    # other than the engine asks about, most of them at the same distance.
+    pins = [(3, o.addBox(2 + 10 * i, 2 + 10 * j, 5, 6, 6, 15)) for i in range(8) for j in range(8)]
+    o.fuse([(3, o.addBox(0, 0, 0, 80, 80, 5))], pins)
+
+
+@pytest.mark.parametrize("most", [2000, 50])
+@pytest.mark.parametrize("draw", [pin_fins, tube_with_pocket, ribbed_block])
+def test_the_pairs_are_the_engines_in_its_order(draw: Callable[[Any], None], most: int) -> None:
+    """The faces are paired a row at a time in arrays, since the pairs of a heat sink of some
+    thousands of faces took the whole search's time one by one: the same pairs, ties and all."""
+    from mesh0_mesher.worker import sizing
+
+    with drawn(draw) as (gmsh, size):
+        faces = sorted(int(tag) for _, tag in gmsh.model.getEntities(2))
+        bodies: dict[int, set[int]] = {}
+        edges: dict[int, set[int]] = {}
+        boxes: dict[int, list[float]] = {}
+        for face in faces:
+            up, down = gmsh.model.getAdjacencies(2, face)
+            bodies[face], edges[face] = {int(v) for v in up}, {abs(int(c)) for c in down}
+            boxes[face] = [float(v) for v in gmsh.model.getBoundingBox(2, face)]
+    limit = WIDEST * size
+    engine = sorted(
+        (apart, a, b)
+        for i, a in enumerate(faces)
+        for b in faces[i + 1 :]
+        if bodies[a] & bodies[b]
+        and not edges[a] & edges[b]
+        and (apart := sizing._bbox_gap(boxes[a], boxes[b])) < limit
+    )[:most]
+    assert engine
+    assert _candidates(faces, bodies, edges, boxes, limit, most) == engine
+
+
 def test_a_slot_a_wall_and_a_floor_are_the_sizes_they_were_drawn() -> None:
     with drawn(slotted_plate) as (gmsh, size):
         gaps = sorted(face_gaps(gmsh, size).gaps.values())
@@ -143,6 +179,30 @@ def test_an_import_writes_the_gaps_in_metres(tmp_path: Path) -> None:
     assert gaps == pytest.approx([1e-3, 1e-3, 4e-3, 4e-3, 6e-3], abs=1e-9)
     # A face with none says nothing, as a radius does.
     assert any("gap" not in face for face in written["faces"])
+
+
+@pytest.mark.parametrize(
+    ("found", "reach", "kept"),
+    [({}, 0.5, False), ({}, 1.0, True), ({1: 0.02}, 0.0, True)],
+    ids=["cut short with none", "finished with none", "cut short with one"],
+)
+def test_a_search_cut_short_before_it_found_a_gap_says_nothing(
+    found: dict[int, float],
+    reach: float,
+    kept: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A reach with no gap reads as a part that has none, which put a heat sink of 900 pins at a
+    thirtieth of its mesh. Without it the estimate takes the range of gaps not known."""
+    from clearfea_worker.prep import finish
+
+    said = []
+    monkeypatch.setattr(finish, "emit", lambda kind, **row: said.append(kind))
+    monkeypatch.setattr(finish, "face_gaps", lambda _, size: FaceGaps(found, reach * WIDEST * size))
+    gaps = finish.gaps_of(object(), 2.0)  # type: ignore[arg-type]
+    assert (gaps is not None) == kept
+    assert said == ["log"]
 
 
 def test_a_search_that_fails_leaves_the_import_as_it_was(monkeypatch: pytest.MonkeyPatch) -> None:

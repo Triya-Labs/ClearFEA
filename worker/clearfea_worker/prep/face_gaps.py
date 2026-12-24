@@ -23,6 +23,8 @@ import time
 from dataclasses import dataclass, field
 from types import ModuleType
 
+import numpy as np
+
 #: The widest gap looked for, against the model's size: a gap matters to a mesh only where it is
 #: under the largest element times the elements across, 0.066 of the size at the coarsest fineness
 #: with one across, and 0.093 at fineness 5 with three.
@@ -145,6 +147,44 @@ def _least(
     return least
 
 
+def _candidates(
+    faces: list[int],
+    bodies: dict[int, set[int]],
+    edges: dict[int, set[int]],
+    boxes: dict[int, Box],
+    limit: float,
+    most: int,
+) -> list[tuple[float, int, int]]:
+    """The engine's own candidates, in its order and as many as it takes: the ``most`` pairs of
+    faces of one body with no edge in common whose boxes are closest, under ``limit``, each with
+    its boxes' distance (`sizing._bbox_gap`). A row of faces at a time, since the pairs of a part of
+    some thousands of faces are ten million."""
+    if len(faces) < 2:
+        return []
+    box = np.array([boxes[face] for face in faces])
+    low, high = box[:, :3], box[:, 3:]
+    # A face bounds two bodies at most; a number of its own where it bounds fewer.
+    of = np.array([[*sorted(bodies[f]), -1 - 2 * k, -2 - 2 * k][:2] for k, f in enumerate(faces)])
+    apart, ones, others = [], [], []
+    for i in range(len(faces) - 1):
+        d = np.maximum(0.0, np.maximum(low[i + 1 :] - high[i], low[i] - high[i + 1 :]))
+        row = np.sqrt(d[:, 0] * d[:, 0] + d[:, 1] * d[:, 1] + d[:, 2] * d[:, 2])
+        shared = ((of[i + 1 :, :, None] == of[i]).any(axis=(1, 2))) & (row < limit)
+        near = np.flatnonzero(shared)
+        apart.append(row[near])
+        ones.append(np.full(len(near), i))
+        others.append(near + i + 1)
+    gaps, first, second = np.concatenate(apart), np.concatenate(ones), np.concatenate(others)
+    found: list[tuple[float, int, int]] = []
+    for n in np.lexsort((second, first, gaps)):
+        a, b = faces[first[n]], faces[second[n]]
+        if not edges[a] & edges[b]:
+            found.append((float(gaps[n]), a, b))
+            if len(found) == most:
+                break
+    return found
+
+
 def face_gaps(
     gmsh: ModuleType, size: float, *, widest: float | None = None, seconds: float = SECONDS
 ) -> FaceGaps:
@@ -167,15 +207,7 @@ def face_gaps(
         edges[face] = {abs(int(c)) for c in down}
         boxes[face] = [float(v) for v in gmsh.model.getBoundingBox(2, face)]
         surfaces[face] = _surface(gmsh, face)
-    # The engine's own candidates, in its order and as many as it takes.
-    candidates = sorted(
-        (apart, a, b)
-        for i, a in enumerate(faces)
-        for b in faces[i + 1 :]
-        if bodies[a] & bodies[b]
-        and not edges[a] & edges[b]
-        and (apart := sizing._bbox_gap(boxes[a], boxes[b])) < limit
-    )[: sizing.PROXIMITY_MAX_PAIRS]
+    candidates = _candidates(faces, bodies, edges, boxes, limit, sizing.PROXIMITY_MAX_PAIRS)
     nearest = []
     for apart, a, b in candidates:
         least = _least(surfaces[a], surfaces[b], boxes[a], boxes[b], apart, parallel)

@@ -299,7 +299,7 @@ class MeshSizeModel(BaseModel):
     """
     share: Annotated[float, Field(gt=0.0, le=1.0)]
     """
-    The share of the benchmark's meshes whose ratio of measured to fitted lies inside each range; of the meshes of tetrahedra the parts of the corpus, the generated parts and the machined parts count as a third each, however many meshes each has.
+    The share of the benchmark's meshes whose ratio of measured to fitted lies inside each range; of the meshes of tetrahedra the parts of the corpus, the generated parts and the machined parts count as a third each, however many meshes each has. Of the swept bodies' meshes the range holds fewer, about nine in ten: its high end leaves out those a thin wall or a small feature of the section holds down at a coarse size.
     """
     zones: MeshSizeZones
     """
