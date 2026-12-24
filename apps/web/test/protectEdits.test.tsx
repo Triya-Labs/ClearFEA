@@ -604,6 +604,21 @@ describe("changes the server does not hold (M24.37)", () => {
     await waitFor(() => expect(window.sessionStorage.length).toBe(0));
   });
 
+  it("are not what a run solves once discarded, though the save sent as the setup was left arrives late", async () => {
+    const server = serveProject();
+    const nobody = () => {};
+    const first = server.specs.get("u-s1") as SimulationSpec;
+    const spec = { ...plate, loads: plate.loads.map((l) => ({ ...l, name: "Pull harder" })) } as SimulationSpec;
+    keepUnsaved("alice", "u-s1", { spec, version: setupVersion(storedSetup(spec, topology), null), from: [setupVersion(first, null)] });
+    const { result } = renderHook(() => useSimulation(geometry, "u-s1", nobody, false, "alice"));
+    await waitFor(() => expect(result.current.setup).toMatchObject({ kind: "open", spec: { loads: [{ name: "Pull harder" }] } }));
+    server.elsewhere(() => spec);
+    act(() => result.current.discard());
+    // Run stores the setup shown before it asks for a run of the one stored.
+    await act(async () => expect(await result.current.commit()).toBe(true));
+    expect(server.load()?.name).toBe("Pull");
+  });
+
   it("are kept too where the checks before a save refuse them, and are not sent", async () => {
     const server = serveProject();
     const nobody = () => {};

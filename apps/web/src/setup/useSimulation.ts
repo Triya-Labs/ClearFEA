@@ -161,7 +161,8 @@ export function useSimulation(
       const back = lost && kept.from.includes(now) ? kept : null;
       openId.current = view.id;
       // The save that was under way as the setup was left may still arrive, so its version is known too.
-      held.current = { id: view.id, preparationId: view.preparationId ?? null, versions: back === null ? [now] : [now, back.version], sent: null, changed: null };
+      const sent = back !== null && problemsOf(back.spec, topologyOf).length === 0 ? back.spec : null;
+      held.current = { id: view.id, preparationId: view.preparationId ?? null, versions: back === null ? [now] : [now, back.version], sent, changed: null };
       const spec = back?.spec ?? view.spec;
       draft.current = spec;
       stored.current = view.spec;
