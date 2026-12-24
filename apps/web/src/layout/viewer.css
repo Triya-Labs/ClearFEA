@@ -615,8 +615,135 @@
   max-width: 380px;
 }
 
+/* Linearize (M21.1; drawn again in M22.19, ADR-399): narrow, so that the wall the line runs
+   through stays in view beside it, and as wide as the table's eight columns while they are shown. */
 .viewer-card.viewer-linearise {
-  max-width: 640px;
+  width: 320px;
+}
+
+.viewer-card.viewer-linearise-wide {
+  width: 700px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* On a viewer narrower than that the card takes its width, and the table scrolls inside it. */
+.viewer-panels:has(.viewer-linearise-wide) {
+  left: var(--ui-space-3);
+}
+
+.viewer-linearise-wide.viewer-linearise-wide .ui-table {
+  font-size: var(--ui-text-xs);
+}
+
+.viewer-linearise .path-graph {
+  max-width: 340px;
+}
+
+.viewer-linearise p {
+  margin: 0;
+}
+
+.viewer-linearise .viewer-hint {
+  white-space: normal;
+}
+
+.viewer-linearise-lines {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.viewer-linearise-lines .ui-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.viewer-linearise-status {
+  color: var(--ui-text-2);
+}
+
+.viewer-linearise-setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.viewer-linearise-ends tbody th {
+  color: #7048e8;
+}
+
+:root[data-theme="dark"] .viewer-linearise-ends tbody th {
+  color: #a78bfa;
+}
+
+.viewer-linearise-yield.viewer-linearise-yield {
+  align-self: flex-end;
+  max-width: 100%;
+}
+
+.viewer-linearise-table {
+  overflow-x: auto;
+}
+
+.viewer-linearise .ui-table {
+  font-size: var(--ui-text-sm);
+}
+
+.viewer-linearise .ui-table th,
+.viewer-linearise .ui-table td {
+  height: 22px;
+}
+
+.viewer-linearise .ui-table th {
+  padding: 0 var(--ui-space-2) 0 0;
+}
+
+.viewer-linearise .ui-table td {
+  padding: 0 var(--ui-space-2);
+}
+
+.viewer-linearise .ui-table .ui-table-number {
+  text-align: right;
+}
+
+/* The card's own margins stand for the groups', which leaves the tables and the graph its width. */
+.viewer-linearise .ui-group {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.viewer-linearise .ui-group:first-of-type {
+  padding-top: 0;
+}
+
+.viewer-linearise .ui-group-body {
+  gap: var(--ui-space-3);
+}
+
+.viewer-linearise .ui-row {
+  padding-left: 0;
+}
+
+.viewer-linearise-warnings .ui-notice {
+  align-items: flex-start;
+  font-size: var(--ui-text-sm);
+}
+
+.viewer-linearise-warnings .ui-notice-icon {
+  margin-top: 2px;
+}
+
+.viewer-linearise-warnings summary {
+  cursor: pointer;
+}
+
+.viewer-linearise .line-graph-key {
+  margin-right: var(--ui-space-1);
 }
 
 /* ---- Along the bottom: the selection or the probes ---- */

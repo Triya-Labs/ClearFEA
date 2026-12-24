@@ -273,6 +273,71 @@ describe("a line through a Lamé cylinder's wall (SPEC 19.5)", () => {
   });
 });
 
+describe("a line that ends on a face bonded to another body (M22.19, ADR-399)", () => {
+  // Two blocks side by side along x, 10 mm each, with nodes of their own on the face between them,
+  // as the bodies of a bond have: body 1 (hexahedra) carries σyy = 100 + 2 (x/mm) MPa and body 2
+  // (tetrahedra) σyy = −40 MPa, so a value read in the wrong body shows.
+  const mesh = parseVolumeMesh(
+    mixedMesh({
+      hex: { divisions: [2, 2, 2], size: [0.01, 0.01, 0.01] },
+      tet: { divisions: [2, 2, 2], size: [0.01, 0.01, 0.01], origin: [0.01, 0, 0] },
+    }),
+  );
+  const [first, second] = mesh.bodies;
+  if (first === undefined || second === undefined) throw new Error("two bodies");
+  const inSecond = new Set(mesh.elements.subarray(mesh.start[second.firstElement] ?? 0));
+  const stress = new Float32Array(6 * mesh.nodeCount);
+  for (let n = 0; n < mesh.nodeCount; n++) stress[6 * n + 1] = inSecond.has(n) ? -40 * MPA : (100 + 2000 * (mesh.positions[3 * n] ?? 0)) * MPA;
+  const read = (from: Point3, to: Point3, count = 47) => {
+    const frame = lineFrame(from, to, null, [0.02, 0.01, 0.01], 0.025);
+    if (typeof frame === "string") throw new Error(frame);
+    const { samples, moved } = sampleLine(mesh, from, to, count);
+    const lin = linearise(samples, stress, frame, "asme", mesh.bodies);
+    if (typeof lin === "string") throw new Error(lin);
+    return { lin, moved };
+  };
+  const [y, z] = [0.0031, 0.0042];
+  // σyy is σy or σz of the line's frame: the one of the two that is not zero.
+  const hoop = (row: Linearisation["rows"]["membrane"]) => row.tensor[1] + row.tensor[2];
+
+  it.each([
+    ["ending on it", [0, y, z], [0.01, y, z], 1],
+    ["starting on it", [0.01, y, z], [0, y, z], -1],
+  ] as const)("reads the wall's own body to the end, %s", (_, from, to, sign) => {
+    for (const count of [3, 47, 101]) {
+      const { lin, moved } = read(from, to, count);
+      expect(lin.bodies).toEqual([1]);
+      expect(moved).toEqual([0, 0]);
+      expect(lineWarnings(lin, null, String).filter((w) => w.code === "bodies")).toEqual([]);
+      near(hoop(lin.rows.membrane), 110 * MPA, 1e-6);
+      near(hoop(lin.rows.totalStart), (sign > 0 ? 100 : 120) * MPA, 1e-6);
+      near(hoop(lin.rows.totalEnd), (sign > 0 ? 120 : 100) * MPA, 1e-6);
+      near(hoop(lin.rows.bendingEnd), sign * 10 * (1 + 2 / (count - 1) ** 2) * MPA, 1e-6);
+    }
+  });
+
+  it("reads the second body's own values for a line through it from the same face", () => {
+    const { lin } = read([0.01, y, z], [0.02, y, z]);
+    expect(lin.bodies).toEqual([2]);
+    near(hoop(lin.rows.totalStart), -40 * MPA, 1e-6);
+    near(hoop(lin.rows.membrane), -40 * MPA, 1e-6);
+  });
+
+  it("moves an end just past the face back onto the wall it runs through", () => {
+    const { lin, moved } = read([0, y, z], [0.0101, y, z]);
+    expect(lin.bodies).toEqual([1]);
+    // To within the hair outside an element that still counts as in it.
+    expect(moved[1]).toBeCloseTo(0.0001, 5);
+    near(hoop(lin.rows.totalEnd), 120 * MPA, 1e-4);
+  });
+
+  it("still reads both bodies of a line through the two, and says so", () => {
+    const { lin } = read([0, y, z], [0.02, y, z]);
+    expect(lin.bodies).toEqual([1, 2]);
+    expect(lineWarnings(lin, null, (tag) => `Body ${tag}`).map((w) => w.code)).toContain("bodies");
+  });
+});
+
 describe("the line's frame", () => {
   it("about a coordinate system: x along the line, y hoop at its middle, z = x × y", () => {
     const [start, end] = radialLine(30);

@@ -5,6 +5,7 @@
 // for a figure about 16 cm wide on the page.
 
 import type { LegendContent } from "../layout/Viewer";
+import { type LabelBox, placeLabel } from "./labels";
 import type { Snapshot } from "./ModelView";
 
 /** Size of a report figure in pixels: about 250 dpi across a 16 cm column. */
@@ -13,7 +14,7 @@ export const FIGURE_HEIGHT = 1000;
 
 const FONT = "Helvetica, Arial, sans-serif";
 const TEXT = "#212529";
-const MARKER_COLOURS = { min: "#1864ab", max: "#c92a2a", probe: "#212529", path: "#d6336c" } as const;
+const MARKER_COLOURS = { min: "#1864ab", max: "#c92a2a", probe: "#212529", path: "#d6336c", line: "#7048e8" } as const;
 const AXIS_COLOURS = ["#c92a2a", "#2b8a3e", "#1864ab"] as const;
 
 /** The ground a report figure is painted on, top to bottom, as the approved drawing's figures
@@ -46,7 +47,8 @@ export function paintFigure(
   }
   context.drawImage(snapshot.image, 0, 0);
   const k = overlayScale(canvas.width);
-  for (const { marker, x, y } of snapshot.markers) drawMarker(context, marker.kind, marker.text, x, y, k);
+  const placed: LabelBox[] = [];
+  for (const { marker, x, y } of snapshot.markers) placed.push(drawMarker(context, marker.kind, marker.text, x, y, k, placed));
   if (legend !== null) drawLegend(context, legend, k);
   drawAxes(context, snapshot.axes, 70 * k, canvas.height - 70 * k, k);
   return canvas;
@@ -80,14 +82,16 @@ export function pngOf(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
+/** Draws a point's dot and its label, clear of the labels in `placed`, and gives the label's box. */
 function drawMarker(
   context: CanvasRenderingContext2D,
   kind: keyof typeof MARKER_COLOURS,
   text: string,
   x: number,
   y: number,
-  k = 1,
-) {
+  k: number,
+  placed: readonly LabelBox[],
+): LabelBox {
   const colour = MARKER_COLOURS[kind];
   context.beginPath();
   context.arc(x, y, 8 * k, 0, 2 * Math.PI);
@@ -100,7 +104,16 @@ function drawMarker(
   const width = context.measureText(text).width + 16 * k;
   // The label sits up and to the right of the point, kept inside the picture.
   const left = Math.min(x + 12 * k, context.canvas.width - width - 4 * k);
-  const top = Math.max(y - 44 * k, 4 * k);
+  const box = placeLabel(placed, left, Math.max(y, 48 * k), width, 34 * k, 44 * k, 14 * k, 4 * k);
+  const { top } = box;
+  // A label moved away from its point is joined to it, so that each name is read with its own.
+  if (Math.min(Math.abs(top - y), Math.abs(box.bottom - y)) > 34 * k) {
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(left, top + 17 * k);
+    context.strokeStyle = colour;
+    context.stroke();
+  }
   context.fillStyle = "rgb(255 255 255 / 92%)";
   context.fillRect(left, top, width, 34 * k);
   context.strokeStyle = colour;
@@ -108,6 +121,7 @@ function drawMarker(
   context.fillStyle = TEXT;
   context.textBaseline = "middle";
   context.fillText(text, left + 8 * k, top + 17 * k);
+  return box;
 }
 
 /** The least width a legend's notes are wrapped to, in pixels of a figure 1600 wide. */

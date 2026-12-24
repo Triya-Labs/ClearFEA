@@ -90,6 +90,7 @@ import {
 import { type DisplayFace, type DisplayMesh, faceAtTriangle, faceOutlines, triangleEdges } from "./displayMesh";
 import { type EdgePolyline, type EdgeSegments, edgeSegments, nearestEdge } from "./edges";
 import { AutoFraming, type Covered, clearOfCover, keepsFraming } from "./framing";
+import { type LabelBox, placeLabel } from "./labels";
 import { nearestPoint } from "./vertices";
 import { BAND_COLOURS, nearestCorner, SWING_PERIOD_MS } from "./resultFields";
 import type { Plane } from "./section";
@@ -290,10 +291,11 @@ export type PickedPoint = {
 
 /** A labelled point on the model: the smallest or largest value, or a probe (M3.3). The vertex
  * is the model's, or with `onSection` the cut plane section's (M3.4). A path plot's point (M21.5)
- * is placed at `position` instead, on the shape drawn, and shown wherever it lies. */
+ * and a classification line's name (M22.19) are placed at `position` instead, on the shape drawn,
+ * and shown wherever they lie. */
 export type Marker = {
   vertex: number;
-  kind: "min" | "max" | "probe" | "path";
+  kind: "min" | "max" | "probe" | "path" | "line";
   text: string;
   onSection?: boolean;
   position?: readonly [number, number, number];
@@ -1788,10 +1790,10 @@ export class ModelView {
   }
 
   /** Moves each marker's element over its vertex as drawn now; hides it behind the camera.
-   * A label that would overlap one placed before it moves below or above its dot instead, so
-   * the minimum and maximum stay readable where they lie close together. */
+   * A label that would overlap one placed before it moves below or above its dot instead
+   * (./labels.ts), so the minimum and maximum stay readable where they lie close together. */
   private placeMarkers(): void {
-    const placed: { left: number; top: number; right: number; bottom: number }[] = [];
+    const placed: LabelBox[] = [];
     for (const { marker, element } of this.markers) {
       const at = this.markerAt(marker);
       element.hidden = at === null;
@@ -1802,18 +1804,9 @@ export class ModelView {
       if (!(label instanceof HTMLElement)) continue;
       const width = label.offsetWidth;
       const height = label.offsetHeight;
-      const offsets = [-24, 8, -24 - (height + 4), 8 + height + 4];
-      let top = offsets[0] ?? -24;
-      for (const offset of offsets) {
-        const box = { left: at.x + 9, top: at.y + offset, right: at.x + 9 + width, bottom: at.y + offset + height };
-        const clash = placed.some(
-          (other) => box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom,
-        );
-        top = offset;
-        if (!clash) break;
-      }
-      label.style.top = `${top}px`;
-      placed.push({ left: at.x + 9, top: at.y + top, right: at.x + 9 + width, bottom: at.y + top + height });
+      const box = placeLabel(placed, at.x + 9, at.y, width, height, 24, 8, 4);
+      label.style.top = `${box.top - at.y}px`;
+      placed.push(box);
     }
   }
 
