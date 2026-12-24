@@ -5198,7 +5198,7 @@ describe("report options (M7.1)", () => {
     await waitFor(() => expect(make.disabled).toBe(false));
     // The report's state opens the panel and names the run it is made of (M22.26).
     expect(settings().getAllByRole("heading", { level: 3 })[0]?.textContent).toBe("Word and PDF report");
-    expect(settings().getByText("Run 1, solved 2026-10-17 01:00:00 UTC")).toBeTruthy();
+    expect(settings().getByText(`Run 1, solved ${new Date("2026-10-17T01:00:00.000Z").toLocaleString()}`)).toBeTruthy();
     expect(settings().getByText("No report made of this run yet.")).toBeTruthy();
     expect(settings().queryByRole("note", { name: "Setup changed" })).toBeNull();
     const shown = vi.fn();
@@ -5239,7 +5239,7 @@ describe("report options (M7.1)", () => {
     serve(routes([simulation(thicker)], reportRoutes([solvedRun({ number: 4 })])));
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Report, / }));
-    expect(await settings().findByText("Run 4, solved 2026-10-17 01:00:00 UTC")).toBeTruthy();
+    expect(await settings().findByText(`Run 4, solved ${new Date("2026-10-17T01:00:00.000Z").toLocaleString()}`)).toBeTruthy();
     const note = settings().getByRole("note", { name: "Setup changed" });
     expect(note.textContent).toContain("Setup changed since this run");
     expect(note.textContent).toContain("run again for the current setup");

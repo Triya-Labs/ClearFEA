@@ -33,7 +33,6 @@ import { usePolling, waitChanged } from "../jobs/usePolling";
 import { captureFigures, planFigures } from "../report/figures";
 import { reportLines } from "../report/lines";
 import { resultUnits } from "./displayUnits";
-import { utc } from "./RunPanel";
 import { runName } from "./RunsPanel";
 import { Button, Notice, PropertyRow, ReadRow, RowText } from "../ui";
 import { Loading } from "../ui/Loading";
@@ -69,6 +68,9 @@ function unsolvedWords(run: RunView): string {
   if (run.status === "solving") return `${name} is still solving. Its report can be made once it has finished.`;
   return `${name} ended without results, and a report is made of a solved run. Open one from Runs in the tree, or run the simulation again.`;
 }
+
+/** A time in the reader's own zone and form: the run's and its report's stand one over the other. */
+const localTime = (timestamp: string) => new Date(timestamp).toLocaleString();
 
 /** Whether the person is typing, when a scroll would take the field from under them. */
 const typing = () => document.activeElement?.matches("input:not([type=checkbox]), textarea, select") === true;
@@ -386,7 +388,7 @@ export function useReportMaking({
         hint="The run the report is made of: the latest, unless another was opened from Runs in the tree. The report prints the setup as this run solved it."
       >
         {runName(solved)}
-        {solved.finishedAt !== null && `, solved ${utc(solved.finishedAt)}`}
+        {solved.finishedAt !== null && `, solved ${localTime(solved.finishedAt)}`}
       </ReadRow>
       {changed}
       {linearising.kind === "done" && (
@@ -426,7 +428,7 @@ export function useReportMaking({
       {report.kind === "ok" && latest === null && !asking && <p className="report-note">No report made of this run yet.</p>}
       {latest?.status === "succeeded" && !asking && (
         <div className="report-made" role="status">
-          <p>Made {new Date(latest.finishedAt ?? latest.createdAt).toLocaleString()}:</p>
+          <p>Made {localTime(latest.finishedAt ?? latest.createdAt)}:</p>
           <ul>
             <li>
               <a className="ui-button ui-button-plain" href={reportFilePath(solved.id, latest, "docx")} download>
