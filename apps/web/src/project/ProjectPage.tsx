@@ -21,6 +21,7 @@ import { fetchProjectPage } from "../api/projects";
 import { reportFilePath } from "../api/reports";
 import { analysisName } from "../home/Library";
 import { Logo } from "../layout/AppHeader";
+import { useTabTitle } from "../layout/tabTitle";
 import type { Theme } from "../layout/theme";
 import { useWideFrame } from "../layout/wideFrame";
 import { clock } from "../setup/RunPanel";
@@ -161,6 +162,7 @@ export function ProjectPage({
 
   const page = loaded.kind === "ok" ? loaded.page : null;
   const name = page?.project.name ?? "";
+  useTabTitle(page === null ? null : `${name}, project page`);
   return (
     <div className="project-shell screen">
       <header className="app-header">
