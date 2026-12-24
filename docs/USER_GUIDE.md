@@ -594,7 +594,7 @@ With the method **Automatic** every body that can be swept is meshed with 20-nod
 
 **Method per body** (Advanced mode) assigns **Tetrahedra** or **Swept hexahedra** to the selected bodies whatever the method of the mesh.
 
-![A bracket meshed with hexahedra in blocks](images/guide/swept-mesh.jpg)
+![A heat sink meshed with 20-node hexahedra, swept along its fins](images/guide/swept-mesh.jpg)
 
 A sweepable body is meshed with tetrahedra in these cases, each stated in the summary:
 

@@ -191,7 +191,7 @@ test("E-15 tools: a vessel on a saddle: see-through, hydrostatic pressure and a 
   await picture(page, "pressure-formula");
 });
 
-test("E-15 tools: a bracket: measuring, its bolt holes selected, held, refined, and meshed in blocks", async ({ page }) => {
+test("E-15 tools: a bracket: measuring, its bolt holes selected, held and refined", async ({ page }) => {
   const copy = await openCopy(page, "bracket");
   const holes = copy.spec.supports[0]?.faces ?? [];
   expect(holes).toHaveLength(4);
@@ -232,14 +232,6 @@ test("E-15 tools: a bracket: measuring, its bolt holes selected, held, refined, 
   await treeRow(page, "Bolt holes").last().click();
   await expect(settings(page).getByRole("region", { name: "Local mesh size" })).toContainText("4 faces");
   await picture(page, "local-size");
-
-  await treeRow(page, "Mesh 1").click();
-  const mesh = settings(page).getByRole("region", { name: "Mesh", exact: true });
-  await mesh.getByLabel("Method", { exact: true }).selectOption({ label: "Automatic" });
-  await saveWithEnter(page);
-  await mesh.getByRole("button", { name: "Generate mesh" }).click();
-  await expect(mesh.getByText("Up to date")).toBeVisible({ timeout: 180_000 });
-  await picture(page, "swept-mesh");
 });
 
 test("E-15 tools: a lifting lug: a coordinate system, a bearing load and a threshold", async ({ page }) => {
@@ -543,11 +535,19 @@ test("E-15 tools: a nozzle on a shell: a section, its loads, load cases, runs an
   await picture(page, "report-download");
 });
 
-test("E-15 tools: convection on a heat sink and the mode shapes of a cantilever", async ({ page }) => {
+test("E-15 tools: convection on a heat sink, its mesh of hexahedra, and the mode shapes of a cantilever", async ({ page }) => {
   await openCopy(page, "heat-sink");
   await treeRow(page, "Convection to air").click();
   await expect(settings(page).getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Convection to air");
   await picture(page, "thermal-analysis");
+
+  // The example's own mesh: one body swept along its fins with 20-node hexahedra.
+  await treeRow(page, "Mesh 1").click();
+  const mesh = settings(page).getByRole("region", { name: "Mesh", exact: true });
+  await expect(mesh.getByLabel("Method", { exact: true }).locator("option:checked")).toHaveText("Automatic");
+  await expect(viewer(page).getByText(/^Mesh: [\d,]+ elements/)).toBeVisible({ timeout: 60_000 });
+  await pointerAway(page);
+  await picture(page, "swept-mesh");
 
   const modal = (await (await page.request.post("/api/projects/examples/cantilever-frequencies/copy", { data: {} })).json()) as { project: { id: string } };
   await page.goto(`/app/p/${modal.project.id}`);
