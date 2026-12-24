@@ -229,6 +229,20 @@ function ReadPanel({ onRun }: { onRun: () => void }) {
             { name: "Out of balance", values: ["0.000", "0.000", "0.000"] },
           ]}
         />
+        <ValueTable
+          stacked
+          caption="Reactions and loads, each name over its figures"
+          captionHidden
+          columns={[
+            { name: "Fx", unit: "(N)" },
+            { name: "Fy", unit: "(N)" },
+            { name: "Fz", unit: "(N)" },
+          ]}
+          rows={[
+            { name: "Fixed end of the larger diameter", values: ["-30000", "0", "0"] },
+            { name: "Applied, Pull on the smaller diameter", values: ["30000", "0", "0"] },
+          ]}
+        />
       </Group>
       <Group title="Solver input">
         <CodeLines

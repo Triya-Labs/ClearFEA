@@ -3267,6 +3267,30 @@ describe("run", () => {
     expect(settings().getByRole("button", { name: "Run again" })).toHaveProperty("disabled", false);
   });
 
+  it("shows the solver's round-off as 0 in the reactions, their moments and the smallest stress (M22.26)", async () => {
+    const finished = finishedRun();
+    const listed = (finished["GET /api/simulations/s1/runs"] as Reply).json as { runs: RunView[] };
+    const first = listed.runs[0] as RunView;
+    const vonMises = first.result?.vonMises as NonNullable<SolveResult["vonMises"]>;
+    first.result = {
+      ...(first.result as SolveResult),
+      vonMises: { ...vonMises, min: { ...vonMises.min, value: 1.701e-3 } },
+      // A reaction of -1.7e-44 N against 400 N is none; one of 0.001 N is a figure of the run.
+      reactions: [{ supportId: "fixed-1", force: [-1.682e-44, 0.001, -400], moment: [2, -3e-9, 0], point: [0, 0.05, 0.01] }],
+    };
+    serve(routes([simulation(supported)], finished));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Run 1, / }));
+    const results = await settings().findByLabelText("Run results");
+    expect(tableRow("Base", results)).toEqual(["0", "0.001", "-400"]);
+    expect(helpText("Reaction, Base", results)).toContain("moment (2000, 0, 0) N·mm");
+    expect(helpText("Out of balance", results)).toContain("smaller than one millionth of the scales below are shown as 0");
+    expect(rowValue("Von Mises stress, min", results)).toBe("0 MPa");
+    // What the run holds there is still said, behind the row's ? mark.
+    expect(helpText("Von Mises stress, min", results)).toContain("The run holds 1.701e-9 MPa there");
+    expect(results.textContent).not.toMatch(/e-44/);
+  });
+
   it("shows a run solved since M21.7 its stresses at the integration points, Tresca, equivalent strain and error estimate", async () => {
     const finished = finishedRun();
     const listed = (finished["GET /api/simulations/s1/runs"] as Reply).json as { runs: RunView[] };

@@ -517,6 +517,23 @@ describe("the tick, the table, the card and the pane's foot", () => {
     expect(cells.map((td) => td.className)).toEqual(["ui-table-number", "ui-table-number", "", "ui-table-number", "ui-table-number", ""]);
   });
 
+  it("stacks a table's names over their numbers in a card with no room beside them (M22.26)", () => {
+    render(
+      <ui.ValueTable
+        stacked
+        caption="Reactions and loads"
+        columns={[{ name: "Fx" }, { name: "Fy" }]}
+        rows={[{ name: "Fixed end of the larger diameter", values: ["-1.2e-5", "125700"] }]}
+      />,
+    );
+    // The same table to a reader: only its style sheet stacks it, by as many columns as it has numbers.
+    const table = screen.getByRole("table", { name: "Reactions and loads" });
+    expect(table.className).toBe("ui-table ui-table-stacked");
+    expect(table.style.getPropertyValue("--ui-table-columns")).toBe("2");
+    expect(within(table).getAllByRole("rowheader").map((th) => th.textContent)).toEqual(["Fixed end of the larger diameter"]);
+    expect(within(table).getAllByRole("cell").map((td) => td.textContent)).toEqual(["-1.2e-5", "125700"]);
+  });
+
   it("draws a result tile as a group named by its name, the value before its unit and place, the ? mark last (M25.7a)", () => {
     render(
       <ui.Tiles>
