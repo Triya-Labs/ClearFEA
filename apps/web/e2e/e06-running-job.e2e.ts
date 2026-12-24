@@ -3,9 +3,8 @@
 // elapsed time against the estimate and its live log; cancelling it stops the solver, the run
 // says it was cancelled and the solver time it used (M18.4), and the Usage page lists the run.
 // Then (M8.3) the same simulation runs again with its stop limit set to a quarter of the
-// estimate, at or a little over the 30 s floor (33 s with the VPS estimator of M12.6). The limit
-// is read from the hint rather than written here, so a refit of the estimator does not break the
-// test. Once that run is solving the test holds CalculiX where it is (M20.30, ADR-256), as a
+// estimate, which is under a minute, so the run gets the shortest stop limit there is, 1 minute
+// (M24.34, ADR-398). Once that run is solving the test holds CalculiX where it is (M20.30, ADR-256), as a
 // solver that hangs is, the case the stop limit is for: the run is then still solving at its limit
 // however fast the machine is. It is stopped there, says so, and its time counts.
 //
@@ -238,8 +237,7 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
     await page.getByRole("region", { name: "Usage" }).getByRole("button", { name: "Close" }).click();
   });
 
-  let stopSeconds = 0;
-  await test.step("run again with the stop limit at a quarter of the estimate", async () => {
+  await test.step("run again with the stop limit at a quarter of the estimate, held to the shortest there is", async () => {
     await treeRow(page, "Solver").click();
     // The stop limit is a row of the Solver panel since M25.6; its words are behind its ? mark.
     const control = page.getByRole("region", { name: "Solver", exact: true });
@@ -247,18 +245,13 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
     await expect(limit).toHaveValue("3");
     await limit.fill("0.25");
     const hint = control.getByTestId("stop-limit-hint");
-    await expect(hint).toHaveText(
-      /^The run is stopped if it is still solving after \d+ s, and the time it used counts as solver time used\.$/,
-    );
-    stopSeconds = Number((await hint.textContent())?.match(/after (\d+) s/)?.[1]);
-    // At the floor or a quarter of the estimate.
-    expect(stopSeconds).toBeGreaterThanOrEqual(30);
-    expect(stopSeconds).toBeLessThanOrEqual(45);
+    await expect(hint).toHaveText("The run is stopped if it is still solving after 1:00, and the time it used counts as solver time used.");
+    await expect(control.getByTestId("stops-after")).toHaveText("1 min");
     await page.screenshot({ path: `${OUT}/e06-stop-limit.png` });
     await page.getByRole("region", { name: "Solver", exact: true }).getByRole("button", { name: "Run again" }).click();
     await expect(run.getByRole("heading", { name: "Run 2" })).toBeVisible();
     await expect(job.getByRole("status", { name: "Run stage" })).toHaveText("Solver: solving…", { timeout: 120_000 });
-    await expect(job.getByTestId("run-stop-limit")).toHaveText(`${stopSeconds} s (0.25 × the estimate)`);
+    await expect(job.getByTestId("run-stop-limit")).toHaveText("1:00 (the shortest a run may have)");
     await page.screenshot({ path: `${OUT}/e06-running-limit.png` });
   });
 
@@ -276,12 +269,10 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
     await expect(job).toBeHidden({ timeout: 180_000 });
     await expect(treeRow(page, "Run 2")).toHaveAttribute(
       "title",
-      new RegExp(
-        `^The run reached its stop limit of ${stopSeconds} s \\(0\\.25 × the estimated time\\) and was stopped after [\\d a-z]+\\. The time it used counts as solver time used\\. If it needs longer, raise the stop limit and run it again; a coarser mesh or a faster solver also shortens it\\.$`,
-      ),
+      /^The run reached its stop limit of 60 s \(the shortest a run may have\) and was stopped after [\d a-z]+\. The time it used counts as solver time used\. If it needs longer, raise the stop limit and run it again; a coarser mesh or a faster solver also shortens it\.$/,
     );
     const record = run.getByLabel("Run record");
-    await expect(record).toContainText(new RegExp(`Stop limit\\s*${stopSeconds} s \\(0\\.25 × the estimated time\\)`));
+    await expect(record).toContainText(/Stop limit\s*1:00 \(the shortest a run may have\)/);
     await expect(record.getByTestId("run-solve-time")).toHaveText(/^[\d,]+ s$/);
     await expect(record.getByRole("link", { name: "View solver.log" })).toBeVisible();
     await page.screenshot({ path: `${OUT}/e06-stopped.png` });

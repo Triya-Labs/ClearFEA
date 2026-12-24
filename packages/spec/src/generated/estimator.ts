@@ -33,7 +33,7 @@ export interface EstimatorTable {
    */
   usableMemoryFraction: number;
   /**
-   * Memory of the machine the element limits are for (ADR-063): 16 GiB in Phase 0. A run whose mesh has more elements than its solver's limit is refused.
+   * Memory of the machine maxElements is for (ADR-063), and the solver slot's where no host says its own (ADR-368).
    */
   limitMemoryBytes: number;
   meshSize: MeshSizeModel;
@@ -143,7 +143,7 @@ export interface JobSecondsByOrder1 {
   order2: PowerLaw2;
 }
 /**
- * Largest element count a run with this solver may have, per element order, on a machine of limitMemoryBytes: the node count whose fitted peak memory times memoryMargin fits in usableMemoryFraction of it, turned into elements with the nodes per element of the measured mesh nearest it, at most the largest mesh measured, rounded down to a thousand.
+ * The elements of the largest solid block this solver holds, per element order, on a machine of limitMemoryBytes, which sizes the measurements at the limit (verification/harness/limits.py); a run is judged by the memory its own mesh's degrees of freedom need, not by this count (M24.34, ADR-398): the node count whose fitted peak memory times memoryMargin fits in usableMemoryFraction of it, turned into elements with the nodes per element of the measured mesh nearest it, at most the largest mesh measured, rounded down to a thousand.
  *
  * This interface was referenced by `EstimatorTable`'s JSON-Schema
  * via the `definition` "MaxElements".
@@ -159,7 +159,7 @@ export interface MaxElements {
   order2: number;
 }
 /**
- * The node count each element limit stands for, per element order: maxElements times the nodes per element of the measured mesh it was worked out from (M20.50, ADR-292). A mesh with 20-node hexahedra is held to it: its tetrahedra count as maxNodes over maxElements nodes each, and each node of its hexahedral bodies as hexahedralNodes.memory nodes.
+ * The node count each element limit stands for, per element order: maxElements times the nodes per element of the measured mesh it was worked out from (M20.50, ADR-292). With maxElements it is the solid block of tetrahedra that a size given without a mesh is for.
  *
  * This interface was referenced by `EstimatorTable`'s JSON-Schema
  * via the `definition` "MaxNodes".
@@ -290,7 +290,7 @@ export interface PowerLaw6 {
   largestRatio: number;
 }
 /**
- * Largest element count a run with this solver may have, per element order, on a machine of limitMemoryBytes: the node count whose fitted peak memory times memoryMargin fits in usableMemoryFraction of it, turned into elements with the nodes per element of the measured mesh nearest it, at most the largest mesh measured, rounded down to a thousand.
+ * The elements of the largest solid block this solver holds, per element order, on a machine of limitMemoryBytes, which sizes the measurements at the limit (verification/harness/limits.py); a run is judged by the memory its own mesh's degrees of freedom need, not by this count (M24.34, ADR-398): the node count whose fitted peak memory times memoryMargin fits in usableMemoryFraction of it, turned into elements with the nodes per element of the measured mesh nearest it, at most the largest mesh measured, rounded down to a thousand.
  */
 export interface MaxElements1 {
   /**

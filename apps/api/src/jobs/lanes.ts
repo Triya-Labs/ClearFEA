@@ -6,19 +6,20 @@
 // and the slots its lane runs in (10.6). The lanes' times are rows of `settings`; the memory a run
 // must fit is the slots' the hosts report in their check-ins (M23.1a), or, where no host reports a
 // table (a developer's worker container, a manager from before M23.1b), the estimator's
-// `limitMemoryBytes`, the memory the element limits are for. The estimate's time is a Standard
+// `limitMemoryBytes`. About how large a model fits a lane is said in degrees of freedom, with the
+// elements such a model has (M24.34, ADR-398). The estimate's time is a Standard
 // slot's (estimator version 9, M23.3a, ADR-379); a Quick slot runs the solver on one thread, so
 // where the hosts report Quick slots a quick run is held to its one-thread time.
 
 import {
+  dofsPerNode,
   type ElementOrder,
   type EstimatorTable,
   estimatorTable,
   type HostSlots,
   estimateMesh,
   type LaneLimit,
-  laneElements,
-  type MeshNodes,
+  largestModel,
   memoryFits,
   type RunEstimate,
   type RunKind,
@@ -26,6 +27,7 @@ import {
   runSteps,
   SOLVER_LABELS,
   type SlotThreads,
+  type SolveMesh,
   type Solver,
 } from "@clearfea/spec";
 import { onlineSlotTables } from "../db/hosts";
@@ -142,10 +144,7 @@ export function laneStopSeconds(lane: RunLane, settings: LaneSettings): number {
 }
 
 /** What a mesh is estimated on: its nodes, its element order, the solver and the run's kind. */
-export interface LaneModel {
-  nodes: number | MeshNodes;
-  order: ElementOrder;
-  elements: number;
+export interface LaneModel extends SolveMesh {
   solver: Solver;
   kind: RunKind;
 }
@@ -184,7 +183,7 @@ export function standardSeconds(
   return slots.standardThreads === "standard" ? estimate.seconds : oneThreadSeconds(estimate, model, estimator);
 }
 
-/** Each lane's limits as they are set now, with about how many elements of the model's order fit it. */
+/** Each lane's limits as they are set now, with about how large a model like this one fits it. */
 export function laneLimits(model: LaneModel, settings: LaneSettings, slots: LaneSlots, estimator: EstimatorTable = estimatorTable): LaneLimit[] {
   return (["quick", "standard"] as const).map((lane) => {
     const admitSeconds = lane === "quick" ? settings.quickAdmit : settings.standardAdmit;
@@ -195,14 +194,16 @@ export function laneLimits(model: LaneModel, settings: LaneSettings, slots: Lane
       admitSeconds,
       stopSeconds: laneStopSeconds(lane, settings),
       memoryBytes,
-      elements: laneElements(
-        admitSeconds,
-        memoryBytes,
-        model.order,
+      ...largestModel(
+        model,
         model.solver,
         model.kind,
+        {
+          seconds: admitSeconds,
+          memoryBytes,
+          threads: (lane === "quick" && slots.quickSlots > 0) || slots.standardThreads === "one" ? "one" : "standard",
+        },
         estimator,
-        (lane === "quick" && slots.quickSlots > 0) || slots.standardThreads === "one" ? "one" : "standard",
       ),
       ...(threads === null ? {} : { threads }),
     };
@@ -225,8 +226,8 @@ const ORDER_WORDS: Record<ElementOrder, string> = { 1: "4-node", 2: "10-node" };
 
 /**
  * The words a run over the standard lane is refused in (SPEC 4.6, 10.5 row 12): the limit, how far
- * over it the run is, about how many elements fit the lane for this analysis, and the usual
- * remedies.
+ * over it the run is, about how large a model like this one fits the lane for this analysis, in
+ * degrees of freedom and in elements, and the usual remedies.
  */
 export function overLaneWords(
   over: "time" | "memory",
@@ -238,9 +239,11 @@ export function overLaneWords(
 ): string {
   const count = (n: number) => n.toLocaleString("en-US");
   const standard = laneLimits(model, settings, slots, estimator)[1];
+  const nodes = typeof model.nodes === "number" ? model.nodes : model.nodes.nodes;
   const fit =
-    standard !== undefined && standard.elements > 0
-      ? `About ${count(standard.elements)} ${ORDER_WORDS[model.order]} elements fit the standard lane for this analysis with ${SOLVER_LABELS[model.solver]}; the mesh has ${count(model.elements)}.`
+    standard !== undefined && standard.dofs > 0
+      ? `A model like this one may have about ${count(standard.dofs)} degrees of freedom in the standard lane for this analysis with ${SOLVER_LABELS[model.solver]}, ` +
+        `about ${count(standard.elements)} ${ORDER_WORDS[model.order]} elements; it has ${count(nodes * dofsPerNode(model.kind.analysis))}, in ${count(model.elements)}.`
       : `Not even a small mesh fits the standard lane for this analysis with ${SOLVER_LABELS[model.solver]}.`;
   const fewer =
     model.kind.analysis === "modal"

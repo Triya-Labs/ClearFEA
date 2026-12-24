@@ -67,9 +67,9 @@ A tolerance is never loosened to make a case pass without a written reason in `r
 cd verification && CLEARFEA_VERIFY_TOKEN=... uv run --project ../worker --locked python -m harness.examples --api http://127.0.0.1:8787 [--force | --expect-unchanged] [--cases] [--compare results.json] [plate-with-hole V-01 ...]
 ```
 
-## Element limits (M9.1)
+## The largest block of each solver (M9.1)
 
-`python -m harness.limits` is not part of `make verify`. It runs the M2.11 benchmark block at each solver's element limit (ADR-063, ADR-072) through a running API and worker, by default `make dev`'s on :8787, and prints elements, estimated and measured time, estimated and measured solver memory and the host's least free memory per limit (ADR-093). The ten runs take about four hours and need the 16 GB machine the limits are for.
+`python -m harness.limits` is not part of `make verify`. It runs the M2.11 benchmark block at the largest size each solver holds on the 17 GB machine of the estimate (`maxElements` of `packages/spec/estimator.json`; ADR-063, ADR-072; a run is judged by its degrees of freedom since ADR-398) through a running API and worker, by default `make dev`'s on :8787, and prints elements, estimated and measured time, estimated and measured solver memory and the host's least free memory per limit (ADR-093). The ten runs take about four hours and need the 16 GB machine the limits are for.
 
 ```
 cd verification && uv run --project ../worker --locked python -m harness.limits [--out DIR] [pastix-2 ...]

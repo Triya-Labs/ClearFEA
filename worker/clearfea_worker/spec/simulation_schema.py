@@ -1981,7 +1981,7 @@ solving while the solve job is queued or running; succeeded, failed, cancelled (
 
 class StopLimit(BaseModel):
     """
-    When a run is stopped (M8.3, ADR-087): once its solve job has had the machine for seconds, which is the estimated time times multiplier, rounded up, never less than 30 s and never more than 12 hours (M11.3, ADR-112), nor than its lane's stop time (M23.2a, ADR-368).
+    When a run is stopped (M8.3, ADR-087): once its solve job has had the machine for seconds, which is the estimated time times multiplier, rounded up, never less than 60 s (M24.34, ADR-398; 30 s before it, so a run made then may hold less) and never more than 12 hours (M11.3, ADR-112), nor than its lane's stop time (M23.2a, ADR-368).
     """
 
     model_config = ConfigDict(
@@ -2178,7 +2178,7 @@ class RunEstimate(BaseModel):
 
 class LaneLimit(BaseModel):
     """
-    One lane's limits as they are set now (SPEC 10.4; M23.2a, ADR-368): the longest estimated solve time it takes, the time it stops a run at, the memory of the slot an estimate must fit (by the estimator's margin within its usable share), and about how many elements of the mesh's order fit both for this analysis and solver, rounded down to two significant figures; 0 when none does.
+    One lane's limits as they are set now (SPEC 10.4; M23.2a, ADR-368): the longest estimated solve time it takes, the time it stops a run at, the memory of the slot an estimate must fit (by the estimator's margin within its usable share), and about how large a model of this mesh's own proportions fits both for this analysis and solver, never past the largest the solver was measured to solve, in degrees of freedom and in elements (M24.34, ADR-398), rounded down to two significant figures but never under a mesh that fits; 0 when none does.
     """
 
     model_config = ConfigDict(
@@ -2189,7 +2189,14 @@ class LaneLimit(BaseModel):
     admit_seconds: Annotated[int, Field(alias="admitSeconds", ge=1)]
     stop_seconds: Annotated[int, Field(alias="stopSeconds", ge=1)]
     memory_bytes: Annotated[int, Field(alias="memoryBytes", ge=0)]
+    dofs: Annotated[int, Field(ge=0)]
+    """
+    Degrees of freedom: the mesh's nodes times the unknowns each has in this analysis.
+    """
     elements: Annotated[int, Field(ge=0)]
+    """
+    The elements such a model has.
+    """
     threads: Annotated[int | None, Field(ge=1)] = None
     """
     The threads PaStiX, the one solver that runs on more than one, is given in the slots a run of the lane may go in, as the hosts checking in report them (HostSlots.threads of jobs.schema.json; M24.27, ADR-386): a Standard slot's for the standard lane, a Quick or a Standard slot's for the quick lane, the fewest where they differ. Absent where no host has reported such a slot, and from a server from before it.
@@ -3086,7 +3093,7 @@ class SolveParams(BaseModel):
     machine: SimulatedMachine | None = None
     fallback_solver: Annotated[Solver | None, Field(alias="fallbackSolver")] = None
     """
-    The solver the worker solves the run with again when its own solver crashes (M12.2, ADR-108): SPOOLES for a PaStiX run within SPOOLES's element limit, since both give the same answers (ADR-048). Absent when there is none, and for jobs queued before M12.2.
+    The solver the worker solves the run with again when its own solver crashes (M12.2, ADR-108): SPOOLES for a PaStiX run whose model SPOOLES holds too, since both give the same answers (ADR-048). Absent when there is none, and for jobs queued before M12.2.
     """
     threads: Annotated[int | None, Field(ge=1, le=8)] = None
     """
@@ -3146,7 +3153,7 @@ class RunFailure(BaseModel):
 
 class RunLanes(BaseModel):
     """
-    Where a run of an estimate would go (SPEC 4.6, 10.4, 10.6; M23.2a, ADR-368): its lane, or null with the words it would be refused in when it is over the standard lane by time or by memory; the lanes' limits, each with about how many elements of the mesh's order fit it for this analysis and solver; and, for a lane it goes in, the seconds until it would start if it were queued now.
+    Where a run of an estimate would go (SPEC 4.6, 10.4, 10.6; M23.2a, ADR-368): its lane, or null with the words it would be refused in when it is over the standard lane by time or by memory; the lanes' limits, each with about how large a model like this one fits it for this analysis and solver; and, for a lane it goes in, the seconds until it would start if it were queued now.
     """
 
     model_config = ConfigDict(

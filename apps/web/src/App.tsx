@@ -20,7 +20,6 @@ import {
   type MeshView,
   DEFAULT_SOLVER,
   DEFAULT_STOP_MULTIPLIER,
-  elementLimitProblem,
   keepAsTyped,
   meshCounts,
   gateRows,
@@ -30,6 +29,7 @@ import {
   preRunProblems,
   sameMeshSettings,
   specRunKind,
+  solverLimitProblem,
   specSolver,
   type InterfaceMode,
   type SavedSelection,
@@ -1583,17 +1583,18 @@ function Workbench({
       } else if (mesh.status === "meshing") {
         blockers.push({ message: "The mesh is still being made. Wait for it to finish.", item: "mesh" });
       } else if (mesh.elementCount !== null) {
-        // The API refuses the same run (ADR-063): it could run out of memory. A mesh with
-        // hexahedra is counted by what its hexahedral nodes need (M20.50, ADR-292).
         if (mesh.nodeCount !== null) {
           const counts = meshCounts({ ...mesh, elementCount: mesh.elementCount, nodeCount: mesh.nodeCount });
-          const tooLarge = elementLimitProblem(solver, counts, specRunKind(setup.spec));
-          if (tooLarge !== null) blockers.push({ message: tooLarge, item: "mesh" });
+          const tooLarge = solverLimitProblem(solver, counts, specRunKind(setup.spec));
           // Over the standard lane by time or memory (SPEC 10.4, 10.5 row 12; M23.2b): the API's own
-          // words from the estimate, which refuses the same run before it is queued.
-          else if (estimate.kind === "loaded" && estimate.lanes?.lane === null && estimate.lanes.refusal !== null) {
+          // words from the estimate, which refuses the same run before it is queued. They come first,
+          // as in the API: their size is the one this server takes, never more than the solver's.
+          if (estimate.kind === "loaded" && estimate.lanes?.lane === null && estimate.lanes.refusal !== null) {
             blockers.push({ message: estimate.lanes.refusal, item: "mesh" });
           }
+          // The API refuses the same run whatever the lane: more degrees of freedom than the solver
+          // takes for this analysis (M24.34, ADR-398).
+          else if (tooLarge !== null) blockers.push({ message: tooLarge, item: "mesh" });
         }
         // SPEC 10.5 row 11 (M20.9a): the API refuses the same run. A warned mesh the run waits for
         // is not an Error: Run asks for it in its dialog (runWaits, M25.6).
