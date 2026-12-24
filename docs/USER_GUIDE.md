@@ -1070,7 +1070,7 @@ The Display group sets the **Colours**, the number of **Bands** (3 to 16) and th
 
 ### Reactions
 
-**Reactions** opens the run's panel at the table of support reactions and applied loads, with force components and, behind the **?** mark of a row, the moment. The **load balance** is the difference between the reactions and the applied loads as a percentage of the load. For the tutorial the reaction is 30 kN and the out-of-balance force about 1e-6%. A large value indicates an error in the model.
+**Reactions** opens the run's panel at the table of support reactions and applied loads, with force components and, behind the **?** mark of a row, the moment. The **load balance** is the difference between the reactions and the applied loads as a percentage of the load. For the tutorial the reaction is 30 kN and the out-of-balance force about 1e-6%. A large value indicates an error in the model. A component smaller than one millionth of the size of the loads is round-off and is shown as 0.
 
 ![Reactions, applied loads and the load balance](images/guide/14-reactions.jpg)
 
@@ -1161,7 +1161,7 @@ The commands are in the Results tab's **Export** and **View** groups.
 
 ## 16. Report
 
-**Report** in the tree, on the Results workspace's Report tab, holds the options of the report. The report is made from the latest solved run as a Word file and a PDF printed from it.
+**Report** in the tree, on the Results workspace's Report tab, holds the options of the report. The report is made as a Word file and a PDF printed from it, from the latest solved run, which **Run** at the top of the panel names. Where the setup has changed since that run, a note says so: the report shows the run, and a new run brings the changes into it.
 
 ### Report sections
 
@@ -1193,7 +1193,7 @@ The footer of every page carries the run's ID and the first 16 characters of its
 
 ### Title block
 
-Title, document number, revision, and the names under prepared, checked and approved. **Revisions** holds up to 30 rows of the revision table; without any, the report prints one from the title block. **Company** holds a name and a logo (PNG or JPEG, up to 1 MB) used in every report of the account. The report has a unit system of its own.
+Title, document number, revision, and the names under prepared, checked and approved. The title is the project's name and the simulation's until another is entered. **Revisions** holds up to 30 rows of the revision table; without any, the report prints one from the title block. **Company** holds a name and a logo (PNG or JPEG, up to 1 MB) used in every report of the account. The report has a unit system of its own.
 
 **Report text** holds the scope and objective (**Insert the prompts** adds an outline), further assumptions, the codes and standards referenced, and the conclusion. Empty texts are left out of the report.
 
@@ -1203,7 +1203,7 @@ Without a selection the report draws the main results of the run: von Mises stre
 
 ### Word and PDF
 
-**Make the report**, or **Generate** on the Report tab, draws the figures and makes both files. The download links appear in the panel when they are ready.
+**Make the report**, or **Generate** on the Report tab, draws the figures and makes both files. The panel shows the step it is at, and then the two download links under the button.
 
 ![The finished report with its download links](images/guide/report-download.jpg)
 

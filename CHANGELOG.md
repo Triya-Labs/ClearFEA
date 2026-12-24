@@ -34,6 +34,8 @@ Everything merged since 0.10.0. It is released with the launch tag.
 
 ### Changed
 
+- The Report panel names the run the report is made from, says when the setup has changed since that run, and shows the step it is at and the two download links right under Make the report.
+- A report is titled by its project and its simulation until another title is entered.
 - The estimate before a mesh is made gives the meshing time, and a mesh so fine that even the low end of its range needs more memory than the machine that makes meshes has is refused before it starts, with the count, the memory it needs and what to change. The words under a panel's rows, such as a refused Generate's, no longer lie over its last rows.
 - A run is accepted or refused by the degrees of freedom of its model and what they need with the selected solver and analysis, no longer by its element count. A steady-state thermal model, with one unknown at each node, may have more than twice the elements it could, and a refusal and the lane's ? mark state the size a model like yours may have.
 - No run is stopped by its stop limit sooner than 1 minute after it starts solving, where the shortest limit was 30 seconds.
@@ -52,6 +54,11 @@ Everything merged since 0.10.0. It is released with the launch tag.
 
 ### Fixed
 
+- The report's picture of a load given in a local coordinate system draws its arrow along that system. The arrow pointed along the global axes; the solution was right. Make a report again to get the right picture.
+- The table of reactions and loads is readable in the settings pane, and values that are only round-off are shown as 0 in the results, on a shared run and in the report's smallest values.
+- A mesh of 20-node hexahedra is named so on the Mesh panel, in the run's record, on a shared run and in Model info, where it was called 10-node tetrahedra.
+- The report says a size set by fineness in words, with the largest element it gives.
+- A run and its report name the version of ClearFEA that made them, where they said 0.0.0.
 - A thermal stress run, a steady-state thermal run with radiation or a conductivity that varies with temperature, and a run with a temperature change no longer stop with a solver error when a load is on many faces (from about 16).
 - A support, fixed temperature or load on very many faces (from about 200), or a material table of some 30 rows or more, no longer stops the solver. A fixed support on very many faces (some 200 to 275), listed after another fixed support, could instead finish with nodes held that the setup did not hold: run a simulation of that kind again.
 - A STEP file whose references name an entity of the wrong kind, whose faces leave a gap wider than 0.1 % of the model's size, or whose faces are given only as triangles is refused with the reason, where before it could import a body filled, short or misplaced, or stop as a fault in ClearFEA.
