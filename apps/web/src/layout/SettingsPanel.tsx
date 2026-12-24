@@ -2,6 +2,7 @@
 import { Check, Undo2 } from "lucide-react";
 import { createContext, type KeyboardEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "../ui";
+import { Discarding } from "../ui/refusedOnLeaving";
 import { FIX_FIRST_TEXT, fieldsWithProblems, panelKeyAction, UNSAVED_TEXT } from "../setup/panelContract";
 
 /**
@@ -72,6 +73,7 @@ export function SettingsPanel({
   const panel = useRef<HTMLElement>(null);
   const [own, setOwn] = useState<OwnSettings | null>(null);
   const [refused, setRefused] = useState(false);
+  const discarding = useRef(false);
   const pending = unsaved || own?.unsaved === true;
   useEffect(() => {
     if (!pending) setRefused(false);
@@ -100,10 +102,14 @@ export function SettingsPanel({
 
   function discard() {
     setRefused(false);
+    discarding.current = true;
     own?.discard?.();
     onDiscard?.();
     // The panel is drawn again from the stored setup; the keys stay in it.
-    requestAnimationFrame(() => panel.current?.focus());
+    requestAnimationFrame(() => {
+      discarding.current = false;
+      panel.current?.focus();
+    });
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -125,7 +131,7 @@ export function SettingsPanel({
     <aside ref={panel} className="pane pane-settings" aria-label="Settings" tabIndex={-1} onKeyDown={onKeyDown}>
       <OwnSettingsContext.Provider value={setOwn}>
         {note}
-        {children}
+        <Discarding.Provider value={discarding}>{children}</Discarding.Provider>
       </OwnSettingsContext.Provider>
       {strip}
       {(pending || refused) && (

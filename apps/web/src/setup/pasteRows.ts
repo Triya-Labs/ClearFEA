@@ -6,6 +6,7 @@
 // columns' own units, as typed into a cell.
 
 import type { PropertyTableRow } from "@clearfea/spec";
+import { NOT_A_NUMBER, readNumber } from "../units/parse";
 
 export const MAX_TABLE_ROWS = 50;
 
@@ -13,11 +14,16 @@ export type Column = "temperature" | "value";
 
 export type Pasted = { kind: "rows"; rows: PropertyTableRow[]; count: number } | { kind: "problem"; problem: string } | { kind: "text" };
 
-/** A cell's text as a number: a plain decimal or exponent number, null when empty, NaN when not a number. */
-function number(cell: string): number | null {
-  const text = cell.trim();
-  if (text === "") return null;
-  return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(text) ? Number(text) : Number.NaN;
+/**
+ * A cell's text as a number, read as a cell typed into reads it (a decimal comma too): a plain
+ * decimal or exponent number, null when empty, NaN when not a number, and the reason where it is
+ * a number whose commas or points can be read two ways or mark thousands.
+ */
+function number(cell: string): number | null | string {
+  const reading = readNumber(cell);
+  if (reading.kind === "empty") return null;
+  if (reading.kind === "problem") return reading.problem === NOT_A_NUMBER ? Number.NaN : reading.problem;
+  return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(reading.text.trim()) ? reading.value : Number.NaN;
 }
 
 /** The cells of a line: split at tabs, else at semicolons, else at runs of spaces. */
@@ -38,7 +44,7 @@ export function pasteRows(text: string, rows: readonly PropertyTableRow[], row: 
   if (lines.length === 1 && cells(lines[0] ?? "").length === 1) return { kind: "text" };
   let grid = lines.map(cells);
   const [first] = grid;
-  if (first !== undefined && grid.length > 1 && first.every((cell) => Number.isNaN(number(cell) ?? 0))) {
+  if (first !== undefined && grid.length > 1 && first.every((cell) => Number.isNaN(number(cell)))) {
     grid = grid.slice(1);
   }
   if (grid.length === 0) return { kind: "problem", problem: "The pasted text has no rows of numbers." };
@@ -47,6 +53,15 @@ export function pasteRows(text: string, rows: readonly PropertyTableRow[], row: 
     return {
       kind: "problem",
       problem: `The pasted text has ${width} columns. Copy two: the temperature and the value, in this table's units.`,
+    };
+  }
+  // The same principle as a cell's (ADR-402): a comma in every line and nothing else between the
+  // numbers is a decimal mark, or the mark between the two columns of a CSV file.
+  const [sample = ""] = grid[0] ?? [];
+  if (width === 1 && column === "temperature" && grid.every(([cell = ""]) => /^\s*[+-]?\d+,\d+\s*$/.test(cell))) {
+    return {
+      kind: "problem",
+      problem: `Every pasted line is like "${sample.trim()}", which can be one number with a decimal comma or two columns. Copy the cells from the spreadsheet itself, or put a semicolon between the columns.`,
     };
   }
   const two = width === 2;
@@ -59,14 +74,18 @@ export function pasteRows(text: string, rows: readonly PropertyTableRow[], row: 
   const parsed: { temperature: number | null; value: number | null }[] = [];
   for (const [k, line] of grid.entries()) {
     const numbers = line.map(number);
-    const bad = numbers.findIndex((n) => n !== null && Number.isNaN(n));
+    const bad = numbers.findIndex((n) => typeof n === "string" || Number.isNaN(n));
     if (bad >= 0) {
+      const reason = numbers[bad];
       return {
         kind: "problem",
-        problem: `Pasted row ${k + 1} holds "${line[bad]?.trim()}", which is not a number. Paste numbers only, with a point for decimals.`,
+        problem:
+          typeof reason === "string"
+            ? `Pasted row ${k + 1}: ${reason}`
+            : `Pasted row ${k + 1} holds "${line[bad]?.trim()}", which is not a number. Paste numbers only.`,
       };
     }
-    const [a = null, b = null] = numbers;
+    const [a = null, b = null] = numbers as (number | null)[];
     parsed.push(two ? { temperature: a, value: b } : column === "temperature" ? { temperature: a, value: null } : { temperature: null, value: a });
   }
   if (row + parsed.length > MAX_TABLE_ROWS) {

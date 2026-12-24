@@ -4353,14 +4353,14 @@ describe("what a new support or load takes from the viewer (M22.21, ADR-400)", (
       fireEvent.focus(field);
       fireEvent.change(field, { target: { value: text } });
     };
-    // Key by key: "12" is a value until the comma, which the field refuses.
+    // Key by key: "1,25" is 1.25, until the digit that makes it 1250 or 1.25 (M24.35), which the field refuses.
     type("x", "100");
-    for (const text of ["1", "12", "12,", "12,5"]) fireEvent.change(settings().getByLabelText("y"), { target: { value: text } });
+    for (const text of ["1", "1,", "1,2", "1,25", "1,250"]) fireEvent.change(settings().getByLabelText("y"), { target: { value: text } });
     expect(settings().getByLabelText("y").getAttribute("aria-invalid")).toBe("true");
     expect(row(/^Force 1,/).getAttribute("aria-label")).toContain("incomplete");
     // Another component entered since leaves it as it is, and so does coming back to the field.
     type("x", "200");
-    type("y", "12,6");
+    type("y", "1,260");
     type("z", "abc");
     expect(settings().getByText("Enter the y and z components (0 for none).")).toBeTruthy();
     fireEvent.click(row(/^Supports,/));
