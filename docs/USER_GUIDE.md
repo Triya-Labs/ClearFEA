@@ -736,10 +736,12 @@ A steady-state thermal step followed by a static step on the temperatures it fin
 
 | Element | Accepted |
 | --- | --- |
-| Values | Numbers (`2.5`, `1e-3`), `x`, `y`, `z`, `pi` |
+| Values | Numbers (`2.5`, `1e-3`), `x`, `y`, `z`, `pi`. Decimals are written with a point. |
 | Operators | `+`, `-`, `*`, `/`, `^` or `**`, parentheses. Every product needs `*`: `2 * x`, not `2x`. `-x^2` is `-(x^2)`. |
-| Functions | `sqrt`, `abs`, `exp`, `ln`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `sinh`, `cosh`, `tanh`, `min`, `max` |
+| Functions | `sqrt`, `abs`, `exp`, `ln`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `sinh`, `cosh`, `tanh`, `min`, `max`. The values of `atan2`, `min` and `max` are separated by a comma and a space: `max(0, 1.5 * x)`. |
 | Angles | Radians |
+
+A comma between two digits without a space, as in `1,5` or `max(0,1)`, is refused where it can be a decimal comma or a mark between thousands. The message states what to type for each meaning.
 
 A formula that cannot be read is marked while it is typed, with the position of the fault. One that gives no number at a node, such as `sqrt(z)` at a negative z, or a temperature below absolute zero, is refused when the run starts, with the node and its position.
 

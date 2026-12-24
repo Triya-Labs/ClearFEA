@@ -241,7 +241,7 @@ test("E-06: a running job shows its progress, can be cancelled, and stops at its
     await treeRow(page, "Solver").click();
     // The stop limit is a row of the Solver panel since M25.6; its words are behind its ? mark.
     const control = page.getByRole("region", { name: "Solver", exact: true });
-    const limit = control.getByRole("spinbutton", { name: "Stop limit" });
+    const limit = control.getByRole("textbox", { name: "Stop limit" });
     await expect(limit).toHaveValue("3");
     await limit.fill("0.25");
     const hint = control.getByTestId("stop-limit-hint");

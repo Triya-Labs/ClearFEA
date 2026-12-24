@@ -10,6 +10,7 @@ import {
   type ChangeEvent,
   type CSSProperties,
   type InputHTMLAttributes,
+  type MouseEvent,
   type ReactNode,
   type Ref,
   useCallback,
@@ -169,8 +170,17 @@ export function FloatingCard({
  * to: a job being waited for, with its Cancel (M24.36).
  */
 export function PaneFoot({ note, above, children }: { note?: ReactNode; above?: ReactNode; children?: ReactNode }) {
+  // Pressing a button leaves the field being typed in, whose line below it ("= 1.5") then goes, and
+  // the foot moves up from under the mouse: the press was lost (M24.38). So the field is left on the
+  // click, not on the press; what it holds was reported while it was typed.
+  const buttonOf = (event: MouseEvent) => (event.target as Element).closest("button");
   return (
-    <div className="ui-pane-foot">
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only times the focus of the buttons inside, which do the work
+    <div
+      className="ui-pane-foot"
+      onMouseDown={(event) => buttonOf(event) !== null && event.preventDefault()}
+      onClickCapture={(event) => buttonOf(event)?.focus()}
+    >
       {above !== undefined && <div className="ui-pane-foot-above">{above}</div>}
       <div className="ui-pane-foot-note">{note}</div>
       {children}
