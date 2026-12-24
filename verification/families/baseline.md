@@ -2,7 +2,7 @@
 
 Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, on a machine of 4 processors, 4 parts side by side (`python -m harness.families --set standard`), the import stopped at 120 s and the mesh at 300 s. Rows written again since, one by one, are as their own pull requests ran them. `baseline.json` beside this file holds the same rows for the machine, and `python -m harness.robustness` holds a run to them (`docs/VERIFICATION.md`, "The baselines of the families and the outside files").
 
-351 parts: 333 imported, 300 meshed (verdicts: pass 189, warn 111); 312 as expected, 7 known limit, 32 NOT as expected; 6952 s in the jobs
+351 parts: 333 imported, 300 meshed (verdicts: pass 189, warn 111); 312 as expected, 7 known limit, 32 NOT as expected; 6991 s in the jobs
 
 ## By sweep
 
@@ -117,8 +117,8 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | small-hole-10mm-0.00215 | meshed | meshed, warn | 1 / 7 / 15 | 126,763 | warn (0 / 29) |  | 4.8 |  | 17.1 |  | as expected |
 | small-hole-10mm-0.000316 | meshed | mesh refused: mesher_failed | 1 / 7 / 15 |  |  |  | 3.8 |  | 283.0 |  | **NOT as expected** |
 | small-hole-10mm-4.64e-05 | meshed | mesh time limit | 1 / 7 / 15 |  |  |  | 3.3 |  | 300.1 |  | **NOT as expected** |
-| small-hole-10mm-6.81e-06 | meshed | mesh refused: mesher_failed | 1 / 7 / 15 |  |  | invalid_shape | 4.2 |  | 10.0 |  | **NOT as expected** |
-| small-hole-10mm-1e-06 | meshed | mesh refused: mesher_failed | 1 / 7 / 15 |  |  | invalid_shape | 3.4 |  | 7.5 |  | **NOT as expected** |
+| small-hole-10mm-6.81e-06 | meshed | mesh refused: mesher_failed | 1 / 7 / 15 |  |  | invalid_shape | 5.8 |  | 12.6 |  | **NOT as expected** |
+| small-hole-10mm-1e-06 | meshed | mesh refused: mesher_failed | 1 / 7 / 15 |  |  | invalid_shape | 4.4 |  | 10.1 |  | **NOT as expected** |
 | small-hole-1m-0.1 | meshed | meshed, pass | 1 / 7 / 15 | 25,077 | pass (0 / 0) |  | 3.2 |  | 4.2 |  | as expected |
 | small-hole-1m-0.0147 | meshed | meshed, warn | 1 / 7 / 15 | 78,706 | warn (0 / 1) |  | 3.6 |  | 8.9 |  | as expected |
 | small-hole-1m-0.00215 | meshed | meshed, warn | 1 / 7 / 15 | 123,771 | warn (0 / 23) |  | 4.7 |  | 15.9 |  | as expected |
@@ -131,8 +131,8 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | small-fillet-10mm-0.00215 | meshed | meshed, warn | 1 / 7 / 15 | 44,402 | warn (0 / 2) |  | 3.5 |  | 6.6 |  | as expected |
 | small-fillet-10mm-0.000316 | meshed | meshed, warn | 1 / 7 / 15 | 42,093 | warn (0 / 633) |  | 3.0 |  | 5.8 |  | as expected |
 | small-fillet-10mm-4.64e-05 | meshed | meshed, warn | 1 / 7 / 15 | 42,189 | warn (0 / 671) |  | 3.1 |  | 5.5 |  | as expected |
-| small-fillet-10mm-6.81e-06 | meshed | meshed, warn | 1 / 7 / 15 | 41,750 | warn (0 / 667) | invalid_shape | 4.0 |  | 6.0 |  | as expected |
-| small-fillet-10mm-1e-06 | meshed | meshed, warn | 1 / 7 / 15 | 42,199 | warn (0 / 662) | invalid_shape | 3.4 |  | 5.6 |  | as expected |
+| small-fillet-10mm-6.81e-06 | meshed | meshed, warn | 1 / 7 / 15 | 41,750 | warn (0 / 667) |  | 4.5 |  | 8.0 |  | as expected |
+| small-fillet-10mm-1e-06 | meshed | meshed, warn | 1 / 7 / 15 | 42,199 | warn (0 / 662) |  | 3.6 |  | 9.1 |  | as expected |
 | small-fillet-1m-0.1 | meshed | meshed, pass | 1 / 7 / 15 | 24,921 | pass (0 / 0) |  | 3.2 |  | 4.2 |  | as expected |
 | small-fillet-1m-0.0147 | meshed | meshed, pass | 1 / 7 / 15 | 28,432 | pass (0 / 0) |  | 3.3 |  | 4.3 |  | as expected |
 | small-fillet-1m-0.00215 | meshed | meshed, warn | 1 / 7 / 15 | 45,376 | warn (0 / 9) |  | 5.7 |  | 8.0 |  | as expected |
@@ -145,8 +145,8 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | small-chamfer-10mm-0.00215 | meshed | meshed, warn | 1 / 7 / 15 | 25,100 | warn (0 / 37) |  | 3.3 |  | 4.4 |  | as expected |
 | small-chamfer-10mm-0.000316 | meshed | meshed, warn | 1 / 7 / 15 | 24,997 | warn (0 / 32) |  | 3.2 |  | 4.0 |  | as expected |
 | small-chamfer-10mm-4.64e-05 | meshed | meshed, warn | 1 / 7 / 15 | 24,971 | warn (0 / 32) |  | 3.4 |  | 4.2 |  | as expected |
-| small-chamfer-10mm-6.81e-06 | meshed | meshed, warn | 1 / 7 / 15 | 24,988 | warn (0 / 33) | invalid_shape | 3.2 |  | 4.1 |  | as expected |
-| small-chamfer-10mm-1e-06 | meshed | meshed, warn | 1 / 7 / 15 | 24,939 | warn (0 / 33) | invalid_shape | 3.1 |  | 4.2 |  | as expected |
+| small-chamfer-10mm-6.81e-06 | meshed | meshed, warn | 1 / 7 / 15 | 24,988 | warn (0 / 33) |  | 4.0 |  | 6.0 |  | as expected |
+| small-chamfer-10mm-1e-06 | meshed | meshed, warn | 1 / 7 / 15 | 24,939 | warn (0 / 33) |  | 4.4 |  | 5.6 |  | as expected |
 | small-chamfer-1m-0.1 | meshed | meshed, pass | 1 / 7 / 15 | 24,576 | pass (0 / 0) |  | 3.1 |  | 4.0 |  | as expected |
 | small-chamfer-1m-0.0147 | meshed | meshed, pass | 1 / 7 / 15 | 25,355 | pass (0 / 0) |  | 3.0 |  | 4.1 |  | as expected |
 | small-chamfer-1m-0.00215 | meshed | meshed, warn | 1 / 7 / 15 | 24,922 | warn (0 / 36) |  | 3.4 |  | 4.3 |  | as expected |
@@ -159,8 +159,8 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | small-step-10mm-0.00215 | meshed | meshed, warn | 1 / 8 / 18 | 24,936 | warn (0 / 67) |  | 3.3 |  | 10.8 |  | as expected |
 | small-step-10mm-0.000316 | meshed | meshed, warn | 1 / 8 / 18 | 25,105 | warn (0 / 67) |  | 2.9 |  | 20.7 |  | as expected |
 | small-step-10mm-4.64e-05 | meshed | meshed, warn | 1 / 8 / 18 | 25,422 | warn (0 / 67) |  | 2.9 |  | 23.7 |  | as expected |
-| small-step-10mm-6.81e-06 | meshed | meshed, warn | 1 / 8 / 18 | 25,370 | warn (0 / 67) | invalid_shape | 3.2 |  | 24.8 |  | as expected |
-| small-step-10mm-1e-06 | meshed | meshed, warn | 1 / 8 / 18 | 25,338 | warn (0 / 67) | invalid_shape | 3.4 |  | 4.1 |  | as expected |
+| small-step-10mm-6.81e-06 | meshed | meshed, warn | 1 / 8 / 18 | 25,370 | warn (0 / 67) |  | 4.2 |  | 32.1 |  | as expected |
+| small-step-10mm-1e-06 | meshed | meshed, warn | 1 / 8 / 18 | 25,338 | warn (0 / 67) |  | 4.1 |  | 4.4 |  | as expected |
 | small-step-1m-0.1 | meshed | meshed, pass | 1 / 8 / 18 | 21,493 | pass (0 / 0) |  | 3.3 |  | 3.5 |  | as expected |
 | small-step-1m-0.0147 | meshed | meshed, warn | 1 / 8 / 18 | 71,794 | warn (0 / 2) |  | 3.1 |  | 8.3 |  | as expected |
 | small-step-1m-0.00215 | meshed | meshed, warn | 1 / 8 / 18 | 25,238 | warn (0 / 68) |  | 3.0 |  | 11.7 |  | as expected |
@@ -173,8 +173,8 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | small-pin-10mm-0.00215 | meshed | meshed, pass | 1 / 8 / 15 | 43,372 | pass (0 / 0) |  | 3.3 |  | 17.2 |  | as expected |
 | small-pin-10mm-0.000316 | meshed | meshed, warn | 1 / 8 / 15 | 46,489 | warn (0 / 4) |  | 3.3 |  | 45.5 |  | as expected |
 | small-pin-10mm-4.64e-05 | meshed | meshed, warn | 1 / 8 / 15 | 46,637 | warn (0 / 8) |  | 3.2 |  | 53.0 |  | as expected |
-| small-pin-10mm-6.81e-06 | meshed | meshed, warn | 1 / 8 / 15 | 47,645 | warn (0 / 17) | invalid_shape | 3.3 |  | 49.0 |  | as expected |
-| small-pin-10mm-1e-06 | meshed | mesh fault: topology_mismatch | 1 / 8 / 15 |  |  | invalid_shape | 3.3 |  | 0.4 |  | **NOT as expected** |
+| small-pin-10mm-6.81e-06 | meshed | meshed, warn | 1 / 8 / 15 | 47,645 | warn (0 / 17) | invalid_shape | 3.4 |  | 52.7 |  | as expected |
+| small-pin-10mm-1e-06 | meshed | mesh fault: topology_mismatch | 1 / 8 / 15 |  |  | invalid_shape | 3.9 |  | 0.6 |  | **NOT as expected** |
 | small-pin-1m-0.1 | meshed | meshed, pass | 1 / 8 / 15 | 21,943 | pass (0 / 0) |  | 3.3 |  | 4.0 |  | as expected |
 | small-pin-1m-0.0147 | meshed | meshed, pass | 1 / 8 / 15 | 104,203 | pass (0 / 0) |  | 3.5 |  | 13.2 |  | as expected |
 | small-pin-1m-0.00215 | meshed | meshed, warn | 1 / 8 / 15 | 43,306 | warn (0 / 1) |  | 3.8 |  | 20.9 |  | as expected |
@@ -188,7 +188,7 @@ Recorded from https://github.com/Triya-Labs/ClearFEA/actions/runs/49552885116, o
 | small-fillets-0.000316 | meshed | mesh refused: mesh_too_large | 1 / 26 / 56 |  |  |  | 4.1 |  | 62.4 |  | **NOT as expected** |
 | small-fillets-4.64e-05 | meshed | mesh refused: mesh_too_large | 1 / 26 / 56 |  |  |  | 3.7 |  | 62.8 |  | **NOT as expected** |
 | small-fillets-6.81e-06 | meshed | mesh refused: mesh_too_large | 1 / 26 / 56 |  |  |  | 3.7 |  | 64.2 |  | **NOT as expected** |
-| small-fillets-1e-06 | meshed | mesh refused: mesh_too_large | 1 / 26 / 56 |  |  | invalid_shape | 3.4 |  | 65.1 |  | **NOT as expected** |
+| small-fillets-1e-06 | meshed | mesh refused: mesh_too_large | 1 / 26 / 56 |  |  |  | 4.8 |  | 69.6 |  | **NOT as expected** |
 | sharp-cone-80 | meshed | meshed, warn | 1 / 2 / 3 | 8,361 | warn (0 / 92) |  | 3.4 |  | 3.0 |  | as expected |
 | sharp-cone-60 | meshed | meshed, warn | 1 / 2 / 3 | 14,105 | warn (0 / 2) |  | 3.4 |  | 3.5 |  | as expected |
 | sharp-cone-40 | meshed | meshed, pass | 1 / 2 / 3 | 14,478 | pass (0 / 0) |  | 3.1 |  | 3.9 |  | as expected |
