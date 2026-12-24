@@ -8,6 +8,7 @@
 import type { UsageJob, UsageLane, UsageView } from "@clearfea/spec";
 import { useCallback, useEffect, useState } from "react";
 import { fetchUsage } from "../api/usage";
+import { useTabTitle } from "../layout/tabTitle";
 import { saveBlob } from "../saveBlob";
 import { StorageSection } from "./StorageSection";
 import { Loading } from "../ui/Loading";
@@ -20,6 +21,7 @@ type UsageState = { kind: "loading" } | { kind: "loaded"; usage: UsageView } | {
 
 export function UsagePage({ onClose, onSignedOut }: { onClose: () => void; onSignedOut: (notice?: string) => void }) {
   const [refreshed, setRefreshed] = useState(0);
+  useTabTitle("Usage", "sheet");
   return (
     <section className="pane sheet-page screen-sheet usage-page" aria-label="Usage">
       <header className="sheet-header">

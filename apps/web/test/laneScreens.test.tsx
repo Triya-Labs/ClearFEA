@@ -14,8 +14,8 @@ import { drawRunPanel, RUN_PANEL_STATES, serveRunPanel } from "./runPanelStates"
 const GiB = 1024 ** 3;
 
 const LIMITS: RunLanes["limits"] = [
-  { lane: "standard", admitSeconds: 300, stopSeconds: 450, memoryBytes: 14 * GiB, elements: 140_000 },
-  { lane: "quick", admitSeconds: 60, stopSeconds: 120, memoryBytes: 6 * GiB, elements: 45_000 },
+  { lane: "standard", admitSeconds: 300, stopSeconds: 450, memoryBytes: 14 * GiB, dofs: 590_000, elements: 140_000 },
+  { lane: "quick", admitSeconds: 60, stopSeconds: 120, memoryBytes: 6 * GiB, dofs: 190_000, elements: 45_000 },
 ];
 
 const lanes = (over: Partial<RunLanes> = {}): RunLanes => ({ lane: "quick", refusal: null, expectedStartSeconds: 0, limits: LIMITS, ...over });
@@ -38,14 +38,14 @@ describe("the words of the lanes (M23.2b)", () => {
     expect(stepsWords(null)).toBeNull();
   });
 
-  it("gives each lane's limits and the elements that fit it behind the Lane row's ? mark, the quick lane first", () => {
+  it("gives each lane's limits and the size of model that fits it behind the Lane row's ? mark, the quick lane first", () => {
     expect(laneHint(lanes())).toBe(
-      "The quick lane takes runs estimated at up to 1 min and stops them at 2 min; about 45,000 elements of this mesh's kind fit it for this analysis and solver. " +
-        "The standard lane takes runs estimated at up to 5 min and stops them at 7 min 30 s; about 140,000 elements of this mesh's kind fit it for this analysis and solver. " +
+      "The quick lane takes runs estimated at up to 1 min and stops them at 2 min; a model like this one may have about 190,000 degrees of freedom in it with this analysis and solver, about 45,000 elements. " +
+        "The standard lane takes runs estimated at up to 5 min and stops them at 7 min 30 s; a model like this one may have about 590,000 degrees of freedom in it with this analysis and solver, about 140,000 elements. " +
         "A run goes in the first lane its estimated time and memory fit.",
     );
-    const none = laneHint(lanes({ limits: [{ ...LIMITS[1], elements: 0 } as RunLanes["limits"][number]] }));
-    expect(none).toContain("no mesh of this kind fits it for this analysis and solver");
+    const none = laneHint(lanes({ limits: [{ ...LIMITS[1], dofs: 0, elements: 0 } as RunLanes["limits"][number]] }));
+    expect(none).toContain("no model like this one fits it with this analysis and solver");
   });
 
   it("says when the lane's stop time is the run's stop limit", () => {

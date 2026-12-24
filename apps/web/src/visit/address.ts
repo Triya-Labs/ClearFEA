@@ -4,6 +4,8 @@
 // from pages.ts so that the API's plumbing can ask which example the page shows without
 // importing the pages.
 
+import { pathBeneath } from "../sheets";
+
 const EXAMPLE = /^\/app\/s\/([^/]+)\/?$/;
 
 /** The address of one example in the read-only workbench. */
@@ -30,7 +32,7 @@ export function exampleOf(pathname: string): string | null {
   }
 }
 
-/** The example the page shows now, or null on every other page. */
+/** The example the page shows now, beneath the Usage or Profile page too, or null on every other page. */
 export function visitedExample(): string | null {
-  return typeof window === "undefined" ? null : exampleOf(window.location.pathname);
+  return typeof window === "undefined" ? null : exampleOf(pathBeneath());
 }

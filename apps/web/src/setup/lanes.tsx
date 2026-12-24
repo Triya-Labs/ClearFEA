@@ -35,16 +35,19 @@ export function startWords(seconds: number): string {
   return seconds <= 0 ? "now" : `in ${waitWords(seconds)}`;
 }
 
-/** One lane's limits in a sentence, with about how many elements fit it (SPEC 4.6, 10.4). */
+/**
+ * One lane's limits in a sentence, with about how large a model like this one fits it (SPEC 4.6,
+ * 10.4), in degrees of freedom and in elements (M24.34, ADR-398).
+ */
 function limitSentence(limit: LaneLimit): string {
   const fit =
-    limit.elements > 0
-      ? `about ${count(limit.elements)} elements of this mesh's kind fit it for this analysis and solver`
-      : "no mesh of this kind fits it for this analysis and solver";
+    limit.dofs > 0
+      ? `a model like this one may have about ${count(limit.dofs)} degrees of freedom in it with this analysis and solver, about ${count(limit.elements)} elements`
+      : "no model like this one fits it with this analysis and solver";
   return `The ${limit.lane} lane takes runs estimated at up to ${laneTime(limit.admitSeconds)} and stops them at ${laneTime(limit.stopSeconds)}; ${fit}.`;
 }
 
-/** What the Lane row's ? mark says: each lane's limits and the elements that fit it. */
+/** What the Lane row's ? mark says: each lane's limits and the size of model that fits it. */
 export function laneHint(lanes: RunLanes): string {
   const limits = [...lanes.limits].sort((a, b) => a.admitSeconds - b.admitSeconds).map(limitSentence);
   return `${limits.join(" ")} A run goes in the first lane its estimated time and memory fit.`;
