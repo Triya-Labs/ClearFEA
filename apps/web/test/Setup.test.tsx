@@ -2937,7 +2937,7 @@ describe("run", () => {
       "The run is estimated at about 9 min of solving, over the standard lane's 5 min by about 4 min. A model like this one may have about 590,000 degrees of freedom in the standard lane for this analysis with PaStiX, about 140,000 10-node elements; it has 1,065,000, in 250,000. Make the mesh coarser, or choose another equation solver.";
     const fetchMock = serve(
       routes([simulation(supported)], {
-        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh() }] } },
+        "GET /api/simulations/s1/meshes": { status: 200, json: { meshes: [{ meshId: "mesh-1", mesh: mesh({ nodeCount: 355_000 }) }] } },
         "GET /api/simulations/s1/estimate?solver=pastix&analysis=linear_static": {
           status: 200,
           json: {
@@ -2956,6 +2956,8 @@ describe("run", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Solver,/ }));
     const estimate = within(await settings().findByRole("region", { name: "Estimate" }));
     expect(estimate.getByTestId("estimate-lane").textContent).toBe("None: over the standard lane");
+    // The model is over the solver's own ceiling too: the lane's size is the one this server takes (M24.34).
+    expect(settings().queryByText(/PaStiX takes up to about/)).toBeNull();
     expect(estimate.queryByTestId("estimate-start")).toBeNull();
     await waitFor(() =>
       expect(within(settings().getByLabelText("Before running")).getAllByRole("listitem").map((item) => item.textContent)).toEqual([refusal]),

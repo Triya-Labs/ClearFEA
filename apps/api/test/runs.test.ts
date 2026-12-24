@@ -1430,7 +1430,21 @@ describe("the solver of a run (ADR-063)", () => {
     expect(started.estimate?.solver).toBe("pastix");
   });
 
-  it("refuses a model of more degrees of freedom than the solver was measured to solve (M24.34, ADR-398)", async () => {
+  /** Runs `test` on a server whose lanes hold any run: a slot of 256 GiB and an hour, so only the solver's own ceiling refuses. */
+  const onLargeServer = async (test: () => Promise<void>) => {
+    const slots = [{ slotClass: "standard", count: 1, cpus: 2, memoryBytes: 256 * 2 ** 30, threads: 2 }];
+    expect((await call("POST", "/internal/hosts/check-in", { json: { host: "large", slots }, token: TOKEN })).status).toBe(200);
+    const admit = (seconds: number) => env.DB.prepare("UPDATE settings SET value = ? WHERE name = 'lane_standard_admit_seconds'").bind(seconds).run();
+    await admit(3600);
+    try {
+      await test();
+    } finally {
+      await admit(300);
+      await env.DB.prepare("DELETE FROM hosts").run();
+    }
+  };
+
+  it("refuses a model of more degrees of freedom than the solver takes, whatever the machine holds (M24.34, ADR-398)", () => onLargeServer(async () => {
     const id = await meshed();
     const nodes = estimatorTable.analyses.linear_static.pastix.fittedNodes[1] + 1;
     await env.DB.prepare("UPDATE meshes SET node_count = ?").bind(nodes).run();
@@ -1439,6 +1453,17 @@ describe("the solver of a run (ADR-063)", () => {
     const { error } = (await response.json()) as { error: string };
     expect(error).toBe(solverLimitProblem("pastix", { order: 2, elements: 4000, nodes }));
     expect(error).toContain(`The model has ${(3 * nodes).toLocaleString("en-US")} degrees of freedom (${nodes.toLocaleString("en-US")} nodes, 3 each).`);
+  }));
+
+  it("gives the size this server's lane takes where a model is over the lane and over the solver's ceiling (M24.34, ADR-398)", async () => {
+    const id = await meshed();
+    const nodes = estimatorTable.analyses.linear_static.pastix.fittedNodes[1] + 1;
+    await env.DB.prepare("UPDATE meshes SET node_count = ?, element_count = ?").bind(nodes, Math.round(nodes / 1.42)).run();
+    const response = await startRun(id);
+    expect(response.status).toBe(409);
+    const { error } = (await response.json()) as { error: string };
+    expect(error).toContain("more than the 14.4 GiB a run may use of the largest solver slot of this server");
+    expect(error).toContain("A model like this one may have about 650,000 degrees of freedom in the standard lane");
   });
 
   it("judges no run by its element count (M24.34, ADR-398)", async () => {
@@ -1455,7 +1480,7 @@ describe("the solver of a run (ADR-063)", () => {
     await larger();
     const refused = await startRun(structural);
     expect(refused.status).toBe(409);
-    expect(((await refused.json()) as { error: string }).error).toContain("The model has 1,260,000 degrees of freedom (420,000 nodes, 3 each).");
+    expect(((await refused.json()) as { error: string }).error).toContain("it has 1,260,000, in 296,000.");
 
     const thermal = await simulation();
     const view = validateSimulationResponse(await (await call("GET", `/api/simulations/${thermal}`, { cookie: alice })).json());
@@ -1487,7 +1512,7 @@ describe("the solver of a run (ADR-063)", () => {
     quality: { ...RESULT.quality, bodies: [{ tag: 1, element: "C3D20", elements: 57_600, nodes: 241_993 }] },
   };
 
-  it("refuses a mesh of hexahedra whose nodes need more memory than the solver takes (M20.50)", async () => {
+  it("refuses a mesh of hexahedra whose nodes need more memory than the solver takes (M20.50)", () => onLargeServer(async () => {
     const id = await simulation();
     await requestMesh(id);
     await runMesh(SWEPT_SHAFT);
@@ -1498,7 +1523,7 @@ describe("the solver of a run (ADR-063)", () => {
     expect(error).toBe(solverLimitProblem("pastix", counts));
     expect(error).toContain("The model has 725,979 degrees of freedom (241,993 nodes, 3 each).");
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM runs").first<{ n: number }>())?.n).toBe(0);
-  });
+  }));
 
   it("estimates a mesh with hexahedra by its hexahedral nodes' weight (M20.50)", async () => {
     const id = await simulation();

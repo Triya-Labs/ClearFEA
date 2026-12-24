@@ -402,13 +402,15 @@ export function dofsPerNode(analysis: AnalysisType): number {
 
 /**
  * The most memory a run of `kind` may be estimated to need with `solver`, whatever the machine
- * holds (M24.34, ADR-398): the fitted memory of the largest model the solver was measured to solve
- * (`fittedNodes`), a modal run's with its own modes. The size a direct solver fails at is that of
- * its factor, not of the mesh: PaStiX counts the factor's entries in 32-bit whole numbers, and it
- * solved a solid block of 238,391 nodes and crashed on one of 331,000 with memory to spare
- * (ADR-048). The memory follows the factor, so a slender part, whose factor is smaller, may have
- * more degrees of freedom than a solid block, and a thermal run, with one unknown a node, several
- * times the nodes. Throws when `solver` cannot solve a run of `kind`.
+ * holds (M24.34, ADR-398): the fitted memory of the largest model the solver's memory was fitted on
+ * (`fittedNodes`), a modal run's with its own modes. It is the largest PaStiX and SPOOLES were
+ * measured to solve; the iterative solvers solved larger ones (ADR-048), which needed more memory
+ * than the law gives there, so theirs is held to what the law is known for. The size a direct
+ * solver fails at is that of its factor, not of the mesh: PaStiX counts the factor's entries in
+ * 32-bit whole numbers, and it solved a solid block of 238,391 nodes and crashed on one of 331,000
+ * with memory to spare (ADR-048). The memory follows the factor, so a slender part, whose factor is
+ * smaller, may have more degrees of freedom than a solid block, and a thermal run, with one unknown
+ * a node, several times the nodes. Throws when `solver` cannot solve a run of `kind`.
  */
 export function solverCeilingBytes(
   solver: Solver,
@@ -613,13 +615,15 @@ export function solverLimitProblem(
   const what = unrecorded ? "Generate the mesh again or make it coarser" : "Make the mesh coarser";
   // 4-node elements only for a steady-state thermal run: a structural one refuses them (M20.13a).
   const switchOrder = mesh.order === 2 && kind.analysis === "steady_thermal" && hexahedra === 0 ? ", use 4-node elements" : "";
-  const fewer = modal ? ", ask for fewer modes" : "";
+  // Only where one mode would let the model run: the ceiling is worked out with the run's own modes,
+  // so over it fewer change nothing, while they need less of a machine's memory.
+  const fewer = modal && withinRoom(meshNodes(mesh), mesh.order, solver, { ...kind, modes: 1 }, room, estimator) ? ", ask for fewer modes" : "";
   const choose = others.length > 0 ? `, or choose a solver that takes it: ${others.map((s) => `${SOLVER_LABELS[s]} (up to ${about(s)})`).join(", ")}` : "";
   return (
     `The model has ${count(mesh.nodes * perNode)} degrees of freedom (${count(mesh.nodes)} nodes, ${perNode} each). ` +
     `${SOLVER_LABELS[solver]} takes up to ${about(solver)} for a model like this one` +
     `${modal ? ` with ${kind.modes ?? MAX_MODES} modes` : ""}` +
-    `${memoryBytes === undefined ? ", by the largest it was measured to solve" : ` on a ${Math.round(memoryBytes / 2 ** 30)} GB machine`}.` +
+    `${memoryBytes === undefined ? ", by the memory of the largest model its estimate was measured on" : ` on a ${Math.round(memoryBytes / 2 ** 30)} GB machine`}.` +
     `${weight}${before} ${what}${switchOrder}${fewer}${choose}.`
   );
 }

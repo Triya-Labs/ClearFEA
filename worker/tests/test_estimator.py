@@ -313,7 +313,7 @@ def test_every_hexahedral_mesh_measured_is_held_by_what_it_counts_as(solver: str
     """Every hexahedral and mixed mesh of hexsteps.json is judged as a run is
     (`solverLimitProblem` in packages/spec/src/estimator.ts): by the memory of its other nodes plus
     its hexahedral nodes times their weight, within the lane with the margin and never past the
-    largest model the solver was measured to solve (M20.50, ADR-292; M24.34, ADR-398). One within
+    largest model the solver's estimate was measured on (M20.50, ADR-292; M24.34, ADR-398). One within
     both solved and fits the lane with the margin; one that ran out of the session's memory or
     crashed the solver is over them."""
     table = EstimatorTable.model_validate_json(ESTIMATOR.read_text())

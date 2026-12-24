@@ -115,7 +115,7 @@ Every mesh and run is metered in whole seconds of solver time and listed on the 
 
 ### Model size limits
 
-A run is accepted by the degrees of freedom of its model and what they need with the equation solver and the analysis, not by its element count (ADR-398). Its estimated memory, with a margin, must fit the solver slot it runs in, 17 GB where no solver host reports another, and its estimated time the standard lane, 5 minutes unless you change it. Whatever the machine holds, no run is accepted past the memory of the largest model its solver was measured to solve. A run over either is refused before it starts, with how large a model like it may be and what to change. For a solid block of 10-node tetrahedra in a 17 GB slot, by memory alone, in degrees of freedom and about the elements such a block has:
+A run is accepted by the degrees of freedom of its model and what they need with the equation solver and the analysis, not by its element count (ADR-398). Its estimated memory, with a margin, must fit the solver slot it runs in, 17 GB where no solver host reports another, and its estimated time the standard lane, 5 minutes unless you change it. Whatever the machine holds, no run is accepted past the memory of the largest model its solver's estimate was measured on. A run over either is refused before it starts, with how large a model like it may be and what to change. For a solid block of 10-node tetrahedra in a 17 GB slot, by memory alone, in degrees of freedom and about the elements such a block has:
 
 | Solver | Linear static | Steady-state thermal |
 | --- | --- | --- |

@@ -30,7 +30,7 @@ describe("the sizes on the known limitations page", () => {
     }
   });
 
-  it("say the largest model each solver was measured to solve, whatever the memory", () => {
+  it("say the largest model each solver takes, whatever the memory", () => {
     const most = (solver: Solver) => count(largestModel(solidBlock(solver, 2), solver).dofs);
     expect(most("iterative_scaling")).toBe(most("iterative_cholesky"));
     expect(PAGE).toContain(

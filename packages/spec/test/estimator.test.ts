@@ -136,7 +136,7 @@ describe("the size a solver takes, by degrees of freedom (M24.34, ADR-398)", () 
   const thermal: RunKind = { analysis: "steady_thermal" };
   const largest = estimatorTable.analyses.linear_static.pastix.fittedNodes[1];
 
-  it("lets a solid block of the largest size the solver was measured to solve run, and refuses one node more", () => {
+  it("lets a solid block of the largest size the solver's estimate was measured on run, and refuses one node more", () => {
     for (const solver of SOLVERS) {
       const most = estimatorTable.analyses.linear_static[solver].fittedNodes[1];
       expect(solverLimitProblem(solver, block(most)), solver).toBeNull();
@@ -155,8 +155,8 @@ describe("the size a solver takes, by degrees of freedom (M24.34, ADR-398)", () 
     const problem = solverLimitProblem("pastix", block(240_000));
     expect(problem).toBe(
       "The model has 720,000 degrees of freedom (240,000 nodes, 3 each). PaStiX takes up to about 710,000 for a model like " +
-        "this one, by the largest it was measured to solve. Make the mesh coarser, or choose a solver that takes it: SPOOLES " +
-        "(up to about 760,000), Iterative Cholesky (up to about 1,900,000), Iterative scaling (up to about 1,900,000).",
+        "this one, by the memory of the largest model its estimate was measured on. Make the mesh coarser, or choose a solver " +
+        "that takes it: SPOOLES (up to about 760,000), Iterative Cholesky (up to about 1,900,000), Iterative scaling (up to about 1,900,000).",
     );
     // A structural run may not use 4-node elements (M20.13a), so only a thermal one is told to.
     expect(solverLimitProblem("pastix", block(1_000_000), thermal)).toContain("Make the mesh coarser, use 4-node elements");
@@ -201,7 +201,7 @@ describe("the size a solver takes, by degrees of freedom (M24.34, ADR-398)", () 
     expect(memoryFits(estimateMesh(nodes, 2).memoryBytes, 17 * gib)).toBe(true);
     expect(memoryFits(estimateMesh(nodes + 1, 2).memoryBytes, 17 * gib)).toBe(false);
     expect(most(10 * gib)).toBeLessThan(nodes);
-    // No memory lifts a model over the largest the solver was measured to solve.
+    // No memory lifts a model over the largest the solver's estimate was measured on.
     expect(most(1000 * gib)).toBe(largest);
     expect(solverLimitProblem("pastix", block(nodes + 1), STATIC_RUN, 17 * gib)).toContain("for a model like this one on a 17 GB machine.");
   });
@@ -287,7 +287,7 @@ describe("about the largest model like a mesh (M24.34, ADR-398)", () => {
     expect(at({ seconds: 60, memoryBytes, threads: "one" })).toBeLessThan(at({ seconds: 60, memoryBytes }));
     expect(at({ seconds: 300, memoryBytes: memoryBytes / 8 })).toBeLessThan(at({ seconds: 300, memoryBytes }));
     expect(at({ seconds: 0, memoryBytes })).toBe(0);
-    // All the time and memory there is: the largest the solver was measured to solve.
+    // All the time and memory there is: the largest the solver's estimate was measured on.
     const { fittedNodes } = estimatorTable.analyses.linear_static.pastix;
     expect(at({})).toBe(roughCountDown(3 * fittedNodes[1]));
     expect(at({ seconds: 1e9, memoryBytes: 1e15 })).toBe(at({}));
@@ -607,10 +607,19 @@ describe("a modal run (M6.3)", () => {
       const most = estimatorTable.analyses.modal[solver as "spooles"]?.fittedNodes[1] ?? 0;
       expect(solverLimitProblem(solver, block(most), modal(10))).toBeNull();
       const problem = solverLimitProblem(solver, block(most + 1), modal(10));
-      expect(problem).toContain("for a model like this one with 10 modes, by the largest it was measured to solve.");
-      expect(problem).toContain("Make the mesh coarser, ask for fewer modes");
+      expect(problem).toContain("for a model like this one with 10 modes, by the memory of the largest model its estimate was measured on.");
       expect(problem).not.toContain("Iterative");
       expect(solverCeilingBytes(solver, modal(100))).toBeGreaterThan(solverCeilingBytes(solver, modal(10)));
+      // The ceiling is worked out with the run's own modes: a mesh over it with 100 is over it with
+      // one, so its words do not say to ask for fewer, on a machine of any memory.
+      for (const memoryBytes of [undefined, 1000 * 2 ** 30]) {
+        for (const modes of [1, 10, 100]) expect(solverLimitProblem(solver, block(most + 1), modal(modes), memoryBytes)).toMatch(/ Make the mesh coarser\.$/);
+      }
+      // A machine's memory takes more nodes with fewer: they are asked for where they would do.
+      const small = 6 * 2 ** 30;
+      const nodes = mostNodes(block, (mesh) => solverLimitProblem(solver, mesh, modal(1), small) === null);
+      expect(solverLimitProblem(solver, block(nodes), modal(100), small)).toContain("Make the mesh coarser, ask for fewer modes");
+      expect(solverLimitProblem(solver, block(nodes + 1), modal(100), small)).toMatch(/ Make the mesh coarser\.$/);
     }
   });
 
