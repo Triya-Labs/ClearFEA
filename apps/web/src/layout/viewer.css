@@ -508,6 +508,8 @@
   --cards-top: 84px;
   position: absolute;
   inset: 0;
+  /* The order cards are taken up in is among themselves: none comes over a menu of the viewer. */
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   align-items: flex-end;

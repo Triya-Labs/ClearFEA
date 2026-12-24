@@ -8,7 +8,7 @@
 import { type Camera, Vector3 } from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { parseDisplayMesh } from "../src/viewer/displayMesh";
-import type { Cover } from "../src/viewer/framing";
+import { type Cover, hiddenShare } from "../src/viewer/framing";
 import type { LabelBox } from "../src/viewer/labels";
 import { ModelView } from "../src/viewer/ModelView";
 import { readFixture } from "./fixtures";
@@ -193,4 +193,27 @@ it("follows a card that grows over the model only in a view it framed or moved i
   const own = view.cameraView();
   view.cardsChanged(true);
   expectView(view, own);
+});
+
+it("turns the model where it stands beside a card, not about the canvas's middle under it", () => {
+  const view = viewer();
+  cover = { ...cover, cards: [FOOT] };
+  view.cardsChanged();
+  const middleOf = ({ left, top, right, bottom }: LabelBox) => [(left + right) / 2, (top + bottom) / 2] as const;
+  const [x, y] = middleOf(model());
+  const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+  canvas.setPointerCapture = () => {};
+  canvas.releasePointerCapture = () => {};
+  const mouse = (type: string, clientX: number, clientY: number) =>
+    canvas.dispatchEvent(Object.assign(new MouseEvent(type, { clientX, clientY, button: 0, bubbles: true }), { pointerId: 1, pointerType: "mouse" }));
+  const from = (v: ReturnType<ModelView["cameraView"]>) => new Vector3(...v.position).sub(new Vector3(...v.target)).normalize();
+  const before = from(view.cameraView());
+  mouse("pointerdown", 400, 100);
+  for (const step of [1, 2, 3, 4]) mouse("pointermove", 400 + 40 * step, 100 + 15 * step);
+  mouse("pointerup", 560, 160);
+  // Turned well round and over, and drawn about where it was: its middle a few pixels from there.
+  expect(from(view.cameraView()).distanceTo(before)).toBeGreaterThan(1);
+  const now = model();
+  expect(Math.hypot(middleOf(now)[0] - x, middleOf(now)[1] - y)).toBeLessThan(25);
+  expect(hiddenShare(now, box(0, 0, WIDTH, HEIGHT), [FOOT])).toBeLessThan(0.1);
 });

@@ -488,6 +488,9 @@ export class ModelView {
   private readonly cameraListeners = new Set<(basis: CameraBasis) => void>();
   private readonly cover: () => Cover;
   private readonly autoFraming = new AutoFraming<CameraView>();
+  /** While the model stands clear of a card, out of the canvas's middle: the point it turns about,
+   * where that is drawn, and the direction it was last looked at from. */
+  private pivot: { at: Vector3; aside: number; lift: number; from: Vector3 } | null = null;
 
   /** Throws if the browser cannot create a WebGL context. */
   constructor(
@@ -531,7 +534,10 @@ export class ModelView {
     this.scene.add(this.camera);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.addEventListener("change", () => this.requestRender());
+    this.controls.addEventListener("change", () => {
+      this.turnAboutPivot();
+      this.requestRender();
+    });
     // A drag or a zoom is a view the person chose.
     this.controls.addEventListener("start", () => this.autoFraming.moved());
 
@@ -668,6 +674,7 @@ export class ModelView {
       const shift = this.across(direction, away.length(), aside - fit.aside, lift);
       const [p, t] = [this.camera.position.clone().add(shift), this.controls.target.clone().add(shift)];
       this.setCamera({ position: [p.x, p.y, p.z], target: [t.x, t.y, t.z] });
+      this.pivot = { at: new Vector3(...own.target), aside: aside - fit.aside, lift, from: direction };
     }
     this.autoFraming.movedClear(own);
   }
@@ -705,7 +712,29 @@ export class ModelView {
     const [width, height] = [free.right - free.left, free.bottom - free.top].map((side) => (half * CLEAR_FILL * side) / this.container.clientHeight);
     const radius = Math.max(box.getSize(new Vector3()).length() / 2, 1e-6);
     const fits = this.distanceFor(box, direction, width ?? half, height ?? half);
-    this.place(box.getCenter(new Vector3()), direction, Math.max(distance, fits, radius * 1.05), radius, this.standing(free));
+    const [centre, stands] = [box.getCenter(new Vector3()), this.standing(free)];
+    this.place(centre, direction, Math.max(distance, fits, radius * 1.05), radius, stands);
+    this.pivot = { at: centre, aside: stands.aside, lift: stands.lift, from: direction };
+  }
+
+  /** The controls turn the camera about the canvas's middle, which would swing a model that stands
+   * clear of a card back under it: the camera follows, so that the model turns where it stands. One
+   * panned or zoomed since turns where it is drawn now. */
+  private turnAboutPivot(): void {
+    if (this.pivot === null) return;
+    const { at, aside, lift, from: was } = this.pivot;
+    const away = this.camera.position.clone().sub(this.controls.target);
+    const from = away.clone().normalize();
+    if (from.distanceTo(was) > 1e-9) {
+      const shift = at.clone().add(this.across(from, away.length(), aside, lift)).sub(this.controls.target);
+      this.camera.position.add(shift);
+      this.controls.target.add(shift);
+      this.pivot = { at, aside, lift, from };
+      return;
+    }
+    const off = at.clone().sub(this.controls.target);
+    const [right, up] = [this.across(from, away.length(), -1, 0), this.across(from, away.length(), 0, -1)];
+    this.pivot = { at, aside: off.dot(right) / right.lengthSq(), lift: off.dot(up) / up.lengthSq(), from };
   }
 
   /** How far off a box looked at from `direction` is drawn within `across` and `tall`, the tangents
@@ -800,6 +829,7 @@ export class ModelView {
 
   private place(centre: Vector3, direction: Vector3, distance: number, radius: number, { aside, lift }: Pick<Fit, "aside" | "lift">): void {
     this.autoFraming.moved();
+    this.pivot = null;
     this.camera.position.copy(centre).addScaledVector(direction, distance);
     this.camera.near = distance / 100;
     this.camera.far = distance * 100;
@@ -832,6 +862,7 @@ export class ModelView {
     const { aside, lift } = this.standing(this.room().free);
     const target = new Vector3(...centre).add(this.across(from, distance, aside, lift));
     this.autoFraming.moved();
+    this.pivot = null;
     this.camera.position.copy(target).addScaledVector(from, distance);
     this.camera.near = Math.min(this.camera.near, distance / 100);
     this.camera.updateProjectionMatrix();
@@ -873,6 +904,7 @@ export class ModelView {
   /** Moves the camera to a saved place, keeping the zoom limits sensible for the model. */
   setCamera(view: CameraView): void {
     this.autoFraming.moved();
+    this.pivot = null;
     this.camera.position.set(...view.position);
     this.controls.target.set(...view.target);
     const distance = Math.max(this.camera.position.distanceTo(this.controls.target), 1e-6);
