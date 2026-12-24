@@ -350,7 +350,7 @@ def model_assumptions(spec: SimulationSpec, bonded: bool) -> list[str]:  # noqa:
             out.append("Self-weight is not included: the setup applies no gravity.")
         if any(isinstance(load, CentrifugalLoad) for load in loads):
             out.append(
-                "A centrifugal load is the steady body force of a constant rotation; the "
+                "A rotational velocity acts as the steady body force of a constant rotation; the "
                 "stiffening and softening a rotation brings are not modelled."
             )
         if has_load_cases(spec):

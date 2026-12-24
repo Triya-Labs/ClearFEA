@@ -276,7 +276,7 @@ const LOADS = [
   "Remote force and moment",
   "Hydrostatic pressure",
   "Gravity",
-  "Centrifugal load",
+  "Rotational velocity",
   "Temperature change",
   "Fixed support",
   "Prescribed displacement",
