@@ -457,7 +457,7 @@ describe("checkSimulationSpec", () => {
     ]);
   });
 
-  it("refuses a zero axis, a second centrifugal load and a density of zero", () => {
+  it("refuses a zero axis, a second rotational velocity and a density of zero", () => {
     const s = spec();
     s.materials[0] = { ...first(s.materials), density: { value: 0, unit: "kg/m³" } };
     const spin = (id: string) => ({
@@ -472,7 +472,7 @@ describe("checkSimulationSpec", () => {
     expect(simulationSpecProblems(s, topology)).toEqual([
       { item: "steel", message: expect.stringMatching(/density of material "Structural steel" must be greater than zero/) },
       { item: "a", message: 'The axis direction of load "a" is zero. Give the axis a direction, for example z = 1.' },
-      { item: "b", message: 'Load "b" is a second centrifugal load. A setup can have one; delete the other.' },
+      { item: "b", message: 'Load "b" is a second rotational velocity. A setup can have one; delete the other.' },
     ]);
   });
 

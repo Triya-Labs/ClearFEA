@@ -39,7 +39,7 @@ LOAD_KINDS: dict[str, str] = {
     "line": "Line load",
     "gravity": "Gravity",
     "acceleration": "Acceleration",
-    "centrifugal": "Centrifugal load",
+    "centrifugal": "Rotational velocity",
     "temperature": "Temperature change",
     "fixed_temperature": "Fixed temperature",
     "heat_flux": "Heat flux",

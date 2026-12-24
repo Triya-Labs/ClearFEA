@@ -13,6 +13,7 @@ import {
   type CylindricalComponent,
   cylindricalDirections,
   type DisplacementComponent,
+  type DisplayMesh,
   displacementAxes,
   type AccelerationLoad,
   type AxisPoint,
@@ -38,9 +39,10 @@ import {
   type SimulationSpec,
   type Support,
   supportKinds,
+  type Topology,
 } from "@clearfea/spec";
 import { Anchor, Check, CircleDot, Layers, Plus, Settings2, Trash2, Zap } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { levelShown, loadLevel, supportLevel, useMode } from "../commands/modes";
 import { fromSi, toSi } from "../units/convert";
 import { short } from "../units/sizes";
@@ -69,6 +71,7 @@ import {
   UnitField,
 } from "../ui";
 import { EmptyState } from "../ui/EmptyState";
+import { AddToLoadCase } from "./AddToLoadCase";
 import type { HelpTopic } from "./help";
 import { VerticesField } from "./MeshPanel";
 import { notRising } from "./pasteRows";
@@ -92,6 +95,7 @@ import {
   updateLoad,
   updateSupport,
 } from "./spec";
+import { AxisRow, CentreRow, type FaceGeometry, useTaken } from "./TakeFromFaces";
 import type { MaterialAction } from "./useMaterials";
 import type { SaveState } from "./useSimulation";
 import type { WorksheetRow } from "./worksheet";
@@ -121,7 +125,7 @@ const loadAdds: { type: LoadType; label: string }[] = [
   { type: "line", label: "Add a line load" },
   { type: "gravity", label: "Add gravity" },
   { type: "acceleration", label: "Add an acceleration" },
-  { type: "centrifugal", label: "Add a centrifugal load" },
+  { type: "centrifugal", label: "Add a rotational velocity" },
   { type: "temperature", label: "Add a temperature change" },
   { type: "fixed_temperature", label: "Add a fixed temperature" },
   { type: "heat_flux", label: "Add a heat flux" },
@@ -506,13 +510,13 @@ export function GroupPanel({
       ? "Loads have no effect in a modal analysis, which finds the natural frequencies of the bodies as they are held. Delete them, or set the analysis type to linear static."
       : thermalStress && byFormula
         ? `Select faces in the viewer first to give a new load those faces. The temperatures come from the formula under Analysis settings, so only structural loads apply; they act with the temperatures in the static step. ${
-            mode === "simple" ? "Gravity acts on every body." : "Gravity and a centrifugal load act on every body."
+            mode === "simple" ? "Gravity acts on every body." : "Gravity and a rotational velocity act on every body."
           }`
         : thermalStress
           ? `Select faces in the viewer first to give a new load those faces. The thermal loads set the temperatures; the structural loads act with them in the static step. ${
               mode === "simple"
                 ? "Gravity acts on every body."
-                : "Gravity and a centrifugal load act on every body; heat generation on the bodies you tick."
+                : "Gravity and a rotational velocity act on every body; heat generation on the bodies you tick."
             }`
           : thermal
             ? mode === "simple"
@@ -520,7 +524,7 @@ export function GroupPanel({
               : "Select faces in the viewer first to give a new fixed temperature, heat flux, convection or radiation those faces. Heat generation acts on the bodies you tick. Every body needs a fixed temperature, convection or radiation."
             : mode === "simple"
               ? "Select faces in the viewer first to give a new pressure or force those faces. Gravity and a temperature change act on every body."
-              : "Select faces in the viewer first to give a new pressure, force, remote load, hydrostatic pressure, pressure by formula or bearing load those faces, and edges to give a new line load those edges. Gravity, a centrifugal load and a temperature change act on every body.";
+              : "Select faces in the viewer first to give a new pressure, force, remote load, hydrostatic pressure, pressure by formula or bearing load those faces, and edges to give a new line load those edges. Gravity, a rotational velocity and a temperature change act on every body.";
   }
   // A group that takes nothing in this analysis says so in view: that is a check that fails.
   const noUse = (group === "supports" && thermal) || (group === "loads" && modal);
@@ -810,7 +814,7 @@ export function MaterialPanel({
           positive
           kind="density"
           value={material.density ?? null}
-          hint="Needed for gravity and centrifugal loads, a modal analysis and a body's mass."
+          hint="Needed for gravity, an acceleration, a rotational velocity, a modal analysis and a body's mass."
           onChange={(density) => set({ density })}
         />
         <QuantityField
@@ -1106,6 +1110,8 @@ function ComponentsField({
   vector = false,
   refused: shared,
   resultant = false,
+  lead,
+  drawn = 0,
   children,
 }: {
   /** The user guide's topic of each component's help link. */
@@ -1121,6 +1127,10 @@ function ComponentsField({
   vector?: boolean;
   /** Where the components of a vector that show a text the field refuses are kept, when another vector's fields ask too. */
   refused?: RefusedAxes;
+  /** A row before the components, in the same group (where they can be taken from). */
+  lead?: ReactNode;
+  /** Changes when `lead` has given the components their values: their fields are then drawn again (`useTaken`). */
+  drawn?: number;
   /** Rows after the components, in the same group (the axes they are along). */
   children?: ReactNode;
 }) {
@@ -1138,9 +1148,10 @@ function ComponentsField({
   };
   return (
     <Fold title={legend}>
+      {lead}
       {displacementAxes.map((axis) => (
         <QuantityField
-          key={axis}
+          key={`${axis}-${drawn}`}
           help={help}
           label={axis}
           kind={kind}
@@ -1275,7 +1286,21 @@ function PressureFormulaFields({ load, set }: { load: PressureFormulaLoad; set: 
   );
 }
 
-function RemoteFields({ load, set, axesField }: { load: RemoteLoad; set: (changes: Partial<RemoteLoad>) => void; axesField: ReactNode }) {
+/** What a load's point or axis can be taken from: the geometry, the faces picked by hand and all those selected, and what to do once one was taken. */
+type FromFaces = { geometry: FaceGeometry | null; picked: ReadonlySet<number>; selection: ReadonlySet<number>; onTaken?: () => void };
+
+function RemoteFields({
+  load,
+  set,
+  axesField,
+  from: { geometry, picked, onTaken },
+}: {
+  load: RemoteLoad;
+  set: (changes: Partial<RemoteLoad>) => void;
+  axesField: ReactNode;
+  from: FromFaces;
+}) {
+  const { taken, take } = useTaken();
   const axes = load.coordinateSystem ? "the system's axes" : "global axes";
   const [forceUnit, momentUnit] = [useSystemUnit("force"), useSystemUnit("moment")];
   const [forceRefused, momentRefused] = [useRef(new Set<keyof Components>()), useRef(new Set<keyof Components>())];
@@ -1286,6 +1311,21 @@ function RemoteFields({ load, set, axesField }: { load: RemoteLoad; set: (change
         kind="length"
         values={load.point}
         onChange={(changes) => set({ point: { ...load.point, ...changes } })}
+        drawn={taken}
+        lead={
+          geometry !== null && (
+            <CentreRow
+              geometry={geometry}
+              picked={picked}
+              faces={load.faces}
+              point={load.point}
+              onTake={(point) => {
+                take(() => set({ point }));
+                onTaken?.();
+              }}
+            />
+          )
+        }
       />
       <ComponentsField
         legend={`Force at the point (${axes})`}
@@ -1357,10 +1397,13 @@ function HydrostaticFields({
 function CentrifugalFields({
   load,
   set,
+  from: { geometry, picked, selection, onTaken },
 }: {
   load: CentrifugalLoad;
   set: (changes: Partial<CentrifugalLoad>) => void;
+  from: FromFaces;
 }) {
+  const { taken, take } = useTaken();
   return (
     <>
       <Fold title="Magnitude">
@@ -1377,11 +1420,27 @@ function CentrifugalFields({
         kind="length"
         values={load.axisPoint}
         onChange={(changes) => set({ axisPoint: { ...load.axisPoint, ...changes } })}
+        drawn={taken}
+        lead={
+          geometry !== null && (
+            <AxisRow
+              geometry={geometry}
+              picked={picked}
+              selection={selection}
+              point={load.axisPoint}
+              direction={load.axisDirection}
+              onTake={(axisPoint, axisDirection) => {
+                take(() => set({ axisPoint, axisDirection }));
+                onTaken?.();
+              }}
+            />
+          )
+        }
       />
       <Fold title="Axis direction (global axes)">
         {displacementAxes.map((axis) => (
           <NumberField
-            key={axis}
+            key={`${axis}-${taken}`}
             help="load"
             label={axis}
             value={load.axisDirection[axis]}
@@ -1456,6 +1515,10 @@ export function LoadPanel({
   edgesAvailable = true,
   pickedPoints = [],
   onPickChange,
+  topology,
+  display = null,
+  pickedFaces,
+  onTaken,
   onChange,
   save,
 }: {
@@ -1473,8 +1536,21 @@ export function LoadPanel({
   pickedPoints?: readonly AxisPoint[];
   /** Sets what a click in the viewer picks, as a force's choice of faces, edges or vertices does (M21.9). */
   onPickChange?: (picking: "faces" | "edges" | "vertices") => void;
+  /** The geometry the setup's faces belong to, which a point and an axis are taken from (M22.35, ADR-419). */
+  topology?: Topology;
+  /** Its display mesh, null until it is loaded. */
+  display?: DisplayMesh | null;
+  /** Of the faces selected, those picked by hand that no support or load has taken (`usePicks`); every one without it. */
+  pickedFaces?: readonly number[];
+  /** A point or an axis was taken from the faces picked: they are not the next item's. */
+  onTaken?: () => void;
   onChange: (spec: SimulationSpec) => void;
 }) {
+  const geometry = useMemo(() => (topology === undefined ? null : { topology, display }), [topology, display]);
+  // The list is a new one at each drawing; the set changes only with what it holds.
+  const pickedKey = pickedFaces?.join(" ");
+  const picked = useMemo(() => (pickedKey === undefined ? selection : new Set(pickedKey.split(" ").filter(Boolean).map(Number))), [pickedKey, selection]);
+  const from: FromFaces = { geometry, picked, selection, onTaken };
   const set = (changes: Partial<Load>) => onChange(updateLoad(spec, { ...load, ...changes } as Load));
   // Faces, edges or bodies from a saved selection (M20.10d, ADR-231).
   const scoping = (entity: "faces" | "edges" | "bodies") =>
@@ -1561,6 +1637,7 @@ export function LoadPanel({
       foot={<RemoveFoot what={title.toLowerCase()} save={save} onRemove={() => onChange(removeItem(spec, load.id))} />}
     >
       <Notes status={status} />
+      <AddToLoadCase spec={spec} load={load.id} onChange={onChange} />
       <Fold title="Definition">
         <TextField help="load" label="Name" rename value={load.name} onChange={(name) => set({ name })} />
       </Fold>
@@ -1583,9 +1660,9 @@ export function LoadPanel({
           {axesField}
         </ComponentsField>
       )}
-      {load.type === "remote" && <RemoteFields load={load} set={set} axesField={axesField} />}
+      {load.type === "remote" && <RemoteFields load={load} set={set} axesField={axesField} from={from} />}
       {load.type === "hydrostatic" && <HydrostaticFields load={load} set={set} />}
-      {load.type === "centrifugal" && <CentrifugalFields load={load} set={set} />}
+      {load.type === "centrifugal" && <CentrifugalFields load={load} set={set} from={from} />}
       {thermal && load.type !== "insulated" && (
         <Fold title="Magnitude">
           {load.type === "temperature" && (

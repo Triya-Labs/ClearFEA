@@ -2947,6 +2947,10 @@ function Workbench({
           edgesAvailable={setup.kind === "open" && setup.topology.edges !== undefined}
           pickedPoints={pickedPoints()}
           onPickChange={setFilter}
+          topology={setup.kind === "open" ? setup.topology : undefined}
+          display={checkDisplay}
+          pickedFaces={picks.free("faces")}
+          onTaken={picks.used}
           onChange={change}
           save={simulation.save}
         />
