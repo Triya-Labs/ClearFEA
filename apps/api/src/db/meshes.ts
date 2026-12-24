@@ -186,23 +186,27 @@ export async function findReusableMesh(
   return row === null ? null : toMesh(row);
 }
 
-/** Points the simulation's named mesh `key` at a mesh (M15.2): the latest made or reused for it. */
+/**
+ * Points the simulation's named mesh `key` at a mesh (M15.2): the latest made or reused for it,
+ * which the statement before it in the same batch has just written on the simulation.
+ */
 function pointNamedMesh(db: D1Database, userId: string, simulationId: string, key: string, meshId: string): D1PreparedStatement {
   const space = scope(userId, "write");
   return db
     .prepare(
       `INSERT INTO simulation_meshes (simulation_id, owner_id, space_id, mesh_key, mesh_id)
-       SELECT id, owner_id, ?, ?, ? FROM simulations WHERE id = ? AND space_id = ?
+       SELECT id, owner_id, ?, ?, ? FROM simulations WHERE id = ? AND space_id = ? AND mesh_id = ?
        ON CONFLICT (simulation_id, mesh_key) DO UPDATE SET mesh_id = excluded.mesh_id, updated_at = ${NOW}
         WHERE simulation_meshes.space_id = excluded.space_id`,
     )
-    .bind(space, key, meshId, simulationId, space);
+    .bind(space, key, meshId, simulationId, space, meshId);
 }
 
 /**
  * Makes an existing mesh of the user the mesh of the simulation's named mesh `key` (M15.2),
  * without a new job or any solver time. The mesh must be made from the simulation's preparation,
- * so on its geometry (M20.4b), and not failed; returns false when it is not.
+ * so on its geometry (M20.4b), and not failed; returns false when it is not, or when it was
+ * deleted meanwhile (M22.18): the simulation and the named mesh are pointed at it in one batch.
  */
 export async function linkMesh(
   db: D1Database,
@@ -212,19 +216,18 @@ export async function linkMesh(
   key: string,
 ): Promise<boolean> {
   const space = scope(userId, "write");
-  const linked = await db
-    .prepare(
-      `UPDATE simulations SET mesh_id = ?, updated_at = ${NOW}
-        WHERE id = ? AND space_id = ?
-          AND preparation_id IS NOT NULL
-          AND (geometry_id, preparation_id) = (SELECT geometry_id, preparation_id FROM meshes
-                                                WHERE id = ? AND space_id = ? AND status IN ('ready', 'meshing'))`,
-    )
-    .bind(meshId, simulationId, space, meshId, space)
-    .run();
-  if (linked.meta.changes !== 1) return false;
-  await pointNamedMesh(db, userId, simulationId, key, meshId).run();
-  return true;
+  const ready = `(geometry_id, preparation_id) = (SELECT geometry_id, preparation_id FROM meshes
+                                                    WHERE id = ? AND space_id = ? AND status IN ('ready', 'meshing'))`;
+  const [linked] = await db.batch([
+    db
+      .prepare(
+        `UPDATE simulations SET mesh_id = ?, updated_at = ${NOW}
+          WHERE id = ? AND space_id = ? AND preparation_id IS NOT NULL AND ${ready}`,
+      )
+      .bind(meshId, simulationId, space, meshId, space),
+    pointNamedMesh(db, userId, simulationId, key, meshId),
+  ]);
+  return linked?.meta.changes === 1;
 }
 
 /**

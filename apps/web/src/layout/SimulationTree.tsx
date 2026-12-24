@@ -23,6 +23,8 @@
 // F3, or the search button by the tree's title, finds rows by their names (SPEC 13.10, M19.12a):
 // the rows that hold what is typed are marked, and Enter opens the next of them (Shift+Enter the
 // one before); Esc closes the find field.
+// A right click on a row (Shift+F10 or the menu key with the row in hand) opens a menu of what can
+// be deleted there: an item of the setup, a generated mesh, a run (treeMenu.ts, M22.18, ADR-397).
 
 import "./frame.css";
 import {
@@ -70,7 +72,20 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { createContext, type KeyboardEvent, type ReactNode, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ADVANCED_CHANGED } from "../commands/modes";
 import { runName } from "../setup/RunsPanel";
 import { controlsOf, type MeshControl } from "../setup/meshControls";
@@ -89,6 +104,7 @@ import {
 } from "../setup/spec";
 import type { Setup } from "../setup/useSimulation";
 import { LOAD_ICONS, SUPPORT_ICONS } from "./Ribbon";
+import { ContextMenu, type ContextMenuItem } from "../ui/ContextMenu";
 import { Loading } from "../ui/Loading";
 import { gateWords } from "../viewer/meshQuality";
 import { QualityBadge } from "./MeshQualityPanels";
@@ -155,6 +171,12 @@ export function matchesFind(label: string, text: string): boolean {
 
 /** What is typed in the tree's find field, which every row reads. */
 const FindText = createContext("");
+
+/** Opens a row's menu, and the row whose menu is open. */
+const RowMenu = createContext<{ open: string | null; ask: (event: MouseEvent<HTMLElement>, id: string, label: string) => void }>({
+  open: null,
+  ask: () => {},
+});
 
 /** The icon of each fixed node of the open simulation. */
 const NODE_ICONS: Record<TreeNodeId, LucideIcon> = {
@@ -226,6 +248,7 @@ function Row({
   const mark = status === null ? null : (status?.mark ?? "incomplete");
   const changed = advanced !== undefined && advanced.length > 0;
   const found = matchesFind(label, useContext(FindText));
+  const menu = useContext(RowMenu);
   const notes = [
     ...(outdated === undefined ? [] : [outdated]),
     // A mark whose note says the same as the outdated mark's says it once.
@@ -244,6 +267,7 @@ function Row({
       data-found={found ? "" : undefined}
       data-warned={warned ? "" : undefined}
       data-outdated={outdated === undefined ? undefined : ""}
+      data-menu={menu.open === id ? "" : undefined}
       aria-current={current ? "true" : undefined}
       aria-label={[
         badge === undefined ? label : `${label} (${badge})`,
@@ -255,6 +279,7 @@ function Row({
       aria-description={descriptions.length === 0 ? undefined : descriptions.join("; ")}
       title={notes.join(" ")}
       onClick={() => onSelect(id)}
+      onContextMenu={(event) => menu.ask(event, id, label)}
     >
       <Icon className="tree-icon" size={15} strokeWidth={1.8} aria-hidden="true" />
       <span className="tree-label">{label}</span>
@@ -327,6 +352,7 @@ export function SimulationTree({
   suppressed = [],
   findAsked = 0,
   grades,
+  menuOf,
 }: {
   /** The open project's name, the tree's title; null while it loads. */
   projectName: string | null;
@@ -378,6 +404,8 @@ export function SimulationTree({
   findAsked?: number;
   /** Each named mesh's latest ready mesh's quality, whose grade its row's badge shows (M20.9c). */
   grades?: ReadonlyMap<string, MeshQuality>;
+  /** What a right click on a row offers (M22.18); nothing opens where it is empty. */
+  menuOf?: (id: string) => ContextMenuItem[];
 }) {
   // An account held to reading (M22.2): what writes here is greyed, with the reason.
   const held = useHeld();
@@ -404,6 +432,24 @@ export function SimulationTree({
     if (!finding) return;
     setFoundCount(nav.current?.querySelectorAll(".tree-row[data-found]").length ?? 0);
   });
+  // The menu of a row (M22.18): opened by a right click, or by Shift+F10 or the menu key, whose
+  // click has no place of its own on some browsers and then opens at the row.
+  const [menu, setMenu] = useState<{ id: string; label: string; at: { x: number; y: number } } | null>(null);
+  const menuRow = useRef<HTMLElement | null>(null);
+  const itemsOf = useRef(menuOf);
+  itemsOf.current = menuOf;
+  const askMenu = useCallback((event: MouseEvent<HTMLElement>, id: string, label: string) => {
+    if ((itemsOf.current?.(id) ?? []).length === 0) return;
+    event.preventDefault();
+    const row = event.currentTarget;
+    const { left, bottom } = row.getBoundingClientRect();
+    menuRow.current = row;
+    setMenu({ id, label, at: event.clientX === 0 && event.clientY === 0 ? { x: left + 24, y: bottom } : { x: event.clientX, y: event.clientY } });
+  }, []);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const openMenuId = menu?.id ?? null;
+  const rowMenu = useMemo(() => ({ open: openMenuId, ask: askMenu }), [openMenuId, askMenu]);
+  const menuItems = menu === null ? [] : (menuOf?.(menu.id) ?? []);
   const closeFind = () => {
     setFinding(false);
     setFindText("");
@@ -485,6 +531,7 @@ export function SimulationTree({
           </span>
         </div>
       )}
+      <RowMenu.Provider value={rowMenu}>
       <FindText.Provider value={finding ? findText : ""}>
       <ul className="tree">
         <li>
@@ -591,6 +638,11 @@ export function SimulationTree({
         </li>
       </ul>
       </FindText.Provider>
+      </RowMenu.Provider>
+      {/* A row that is gone, or has nothing left to delete, closes its menu. */}
+      {menu !== null && menuItems.length > 0 && (
+        <ContextMenu key={`${menu.id}:${menu.at.x}:${menu.at.y}`} at={menu.at} label={menu.label} items={menuItems} from={menuRow} onClose={closeMenu} />
+      )}
       {setup.kind === "none" && geometry !== null && geometry.status !== "failed" && geometry.status !== "ready" && (
         <p className="pane-empty tree-note">Confirm the geometry's length unit to start the setup.</p>
       )}

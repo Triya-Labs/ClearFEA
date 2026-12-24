@@ -38,6 +38,7 @@ import { slotOfHostSql } from "./hosts";
 import { getJob, type Job, newJob, progressOf } from "./jobs";
 import { RETENTION_DAYS_SQL } from "./settings";
 import { NO_SPACE, scope } from "./policy";
+import { runNumberSql } from "./runNumber";
 
 export interface Run {
   id: string;
@@ -325,9 +326,7 @@ const SELECT = `SELECT runs.*, jobs.status AS job_status, jobs.stage AS job_stag
                        meshes.node_count AS mesh_nodes, meshes.element_count AS mesh_elements,
                        json_extract(meshes.quality, '$.gate.verdict') AS mesh_verdict,
                        json_extract(meshes.quality, '$.repair') AS mesh_repair,
-                       (SELECT COUNT(*) FROM runs r2 WHERE r2.simulation_id = runs.simulation_id AND r2.space_id = runs.space_id
-                           AND (r2.created_at < runs.created_at OR (r2.created_at = runs.created_at AND r2.rowid <= runs.rowid)))
-                         AS run_number,
+                       ${runNumberSql("runs")} AS run_number,
                        ${RETENTION_DAYS_SQL} AS retention_days
                   FROM runs JOIN jobs ON jobs.id = runs.job_id JOIN meshes ON meshes.id = runs.mesh_id
                   LEFT JOIN ledger_entries ret ON ret.job_id = jobs.id AND ret.kind = 'return'`;
@@ -386,10 +385,12 @@ export async function createRun(
       .bind(request.stopLimit.multiplier, request.stopLimit.seconds, job.id, space),
     db
       .prepare(
-        // The mesh's versions come from its own job's MeshResult.
+        // The mesh's versions come from its own job's MeshResult. A run solved again that was deleted
+        // meanwhile is not named, as when it is deleted afterwards (M22.18, ADR-397).
         `INSERT INTO runs (id, owner_id, space_id, simulation_id, mesh_id, spec, job_id, estimate, rerun_of,
                            mesh_warnings_acknowledged, warnings_acknowledged, software)
-         SELECT ?, ?, ?, ?, meshes.id, ?, ?, ?, ?, ?, ?,
+         SELECT ?, ?, ?, ?, meshes.id, ?, ?, ?,
+                (SELECT again.id FROM runs again WHERE again.id = ? AND again.space_id = ?), ?, ?,
                 json_object('gmsh', json_extract(jobs.result, '$.software.gmsh'),
                             'occt', json_extract(jobs.result, '$.software.occt'))
            FROM meshes LEFT JOIN jobs ON jobs.id = meshes.job_id
@@ -405,6 +406,7 @@ export async function createRun(
         job.id,
         JSON.stringify(request.estimate),
         request.rerunOf ?? null,
+        space,
         request.warningsAcknowledged === true ? 1 : null,
         (request.acknowledgedWarnings ?? []).length === 0 ? null : JSON.stringify(request.acknowledgedWarnings),
         request.meshId,

@@ -586,6 +586,8 @@ const ROUTES: Record<string, Route> = {
   "GET /api/simulations/:id/mesh": { area: "owned", owned: (i) => ({ path: `${s(i)}/mesh` }) },
   "POST /api/simulations/:id/mesh": { area: "owned", owned: (i) => ({ path: `${s(i)}/mesh` }) },
   "GET /api/simulations/:id/meshes": { area: "owned", owned: (i) => ({ path: `${s(i)}/meshes` }) },
+  // The mesh the request above asked for, still being made when alice sends this: 409 (M22.18, ADR-397).
+  "DELETE /api/simulations/:id/meshes/:meshId": { area: "owned", owned: (i) => ({ path: `${s(i)}/meshes/mesh-1` }) },
   "GET /api/simulations/:id/runs": { area: "owned", owned: (i) => ({ path: `${s(i)}/runs` }) },
   "POST /api/simulations/:id/runs": { area: "owned", owned: (i) => ({ path: `${s(i)}/runs`, json: {} }) },
   "GET /api/simulations/:id/estimate": { area: "owned", owned: (i) => ({ path: `${s(i)}/estimate` }) },
@@ -649,6 +651,8 @@ const ROUTES: Record<string, Route> = {
   "GET /api/runs/:id/share": { area: "owned", owned: (i) => ({ path: `${r(i)}/share` }) },
   "POST /api/runs/:id/share": { area: "owned", owned: (i) => ({ path: `${r(i)}/share` }) },
   "DELETE /api/runs/:id/share": { area: "owned", owned: (i) => ({ path: `${r(i)}/share` }) },
+  // Last of the run's routes: once her report is made, it is the end of the run (M22.18, ADR-397).
+  "DELETE /api/runs/:id": { area: "owned", owned: (i) => ({ path: r(i) }) },
 
   "GET /api/shared/:token": { area: "public" },
   "GET /api/shared/:token/topology": { area: "public" },

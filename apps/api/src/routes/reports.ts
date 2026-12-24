@@ -204,6 +204,7 @@ reports.post("/:id/report", launchesMachines, refusesInTrash("run"), async (c) =
   );
   if (full !== null) return refused(c, full);
   const job = await queueReport(c.env.DB, c.var.userId, run.id, params);
+  if (job === null) return c.json({ error: NOT_FOUND }, 404);
   return c.json({ report: reportView(job) } satisfies RunReportResponse, 202);
 });
 
