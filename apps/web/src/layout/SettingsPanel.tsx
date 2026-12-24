@@ -95,6 +95,13 @@ export function SettingsPanel({
     if (openItem !== undefined && opened.current?.fromRibbon) panel.current?.focus({ preventScroll: true });
   }, [openItem]);
 
+  // Where another tab changed the setup nothing typed here can be kept, which the strip says; what a
+  // refused field would say of its value may be out of date. Its reload clears `changed` and takes the
+  // fields away in one drawing, and a field that goes is asked before this runs.
+  useEffect(() => {
+    discarding.current = changed !== undefined;
+  }, [changed]);
+
   function save() {
     const root = panel.current;
     const problems = root === null ? [] : fieldsWithProblems(root);
@@ -116,7 +123,7 @@ export function SettingsPanel({
     else onReload?.();
     // The panel is drawn again from the stored setup; the keys stay in it.
     requestAnimationFrame(() => {
-      discarding.current = false;
+      if (changed === undefined) discarding.current = false;
       panel.current?.focus();
     });
   }
