@@ -7,7 +7,7 @@ Current state of the project. Update this file at the end of every working sessi
 - **M25, Interface polish, is planned** (2026-12-19, ADR-348; documents only): the maintainer reviewed every screen of the workbench that day and decided its form, on a written review and two sets of mock-ups: Ansys Mechanical's layout in a modern style of the workbench's own, values in the pane and explanations behind the ? marks, a ribbon that sizes itself to the window and never scrolls, only working commands drawn, Probe as a tool that is off until chosen, one dialog at Run for the Warnings, Results that open on a summary, a Summary report by default with a Full record preset, the theme of the device, the tree's green and amber marks kept. Twelve tasks, M25.1 to M25.10 (`PLAN.md`, M25), each with the files it owns; the release tag (M24.6) waits for them. First built: M25.1, the Probe tool, beside M25.2, the shared controls. M22.7 now waits for M25.3, M22.10 for M25.8, M23.2b for M25.6
 - **Phase:** the launch gate (M18 to M24, SPEC 20.2). The prototype, M0 to M17, is built and closed; `docs/SPEC.md` version 3.0 is the specification since 2026-12-09 (ADR-148 to ADR-163)
 - **Current milestone:** M24, gate step 7, the last one open. M18 to M23 (gate steps 1 to 6) and M25 are closed (the table below); of M24 only the release tag, M24.6, is left, which the maintainer makes
-- **Next task:** what the release tag needs first: `CHANGELOG.md`'s Unreleased moved under 0.11.0 with its date in a pull request, and a green phase-end run on that commit of `main` (handoff notes, "M24 up to the tag")
+- **Next task:** the release tag needs a green phase-end run, started by hand, on the commit of `main` that moved `CHANGELOG.md`'s Unreleased under 0.11.0 (2026-12-27); then the maintainer makes the tag `v0.11.0` there, and the published results are written again from that run (handoff notes, "M24 up to the tag")
 - **The plan for the whole launch gate** (ADR-172) was accepted by the maintainer on 2026-12-10. It places the 81 Phase 0 rows that no gate step names (75 as tasks, 6 after launch), fixes the order across M19 to M24 by dependency, and puts a browser-test tooling task, M19.0, first. M19.0 is done (2026-12-10): a session runs `make e2e` on the pinned Playwright, as CI does
 - **M19 is planned in detail** (ADR-173, accepted by the maintainer on 2026-12-10 with all fifteen readings as proposed): 34 tasks after M19.0, each with its modules, sections, exit test and what it waits for (`PLAN.md`, M19). No task waits for an answer of his; M19.1, M19.4a and M19.16 start once M19.0 is merged
 - **M19.1 is done** (2026-12-10, ADR-175): the command registry, with no visible change
@@ -1814,6 +1814,10 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 - The version beside the commit in the About box, and a deploy that refuses a tag whose number is not the version's (both left out of M22.26, ADR-408; the second changes `deploy.yml`, which the maintainer decides).
 
 ## Log
+
+### 2026-12-27
+
+- M24.6's release pull request (documents only; no decision record, no code): `CHANGELOG.md`'s Unreleased moved under `## 0.11.0 - 2026-12-27`, with an empty Unreleased above it, so that `worker/tests/test_package.py` holds the version files, all 0.11.0, to the newest release. No line of `docs/ROADMAP.md` is set to shipped: every line there is work after the launch scope, and line 5 stays in progress, since the report's verification record and nightly results are not in this tag. Next: a phase-end run on this commit, then the maintainer's tag.
 
 ### 2026-12-26
 

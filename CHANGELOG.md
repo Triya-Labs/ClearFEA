@@ -4,7 +4,9 @@ What changed for users of ClearFEA, release by release. The format follows Keep 
 
 ## Unreleased
 
-Everything merged since 0.10.0. It is released with the launch tag.
+## 0.11.0 - 2026-12-27
+
+The launch release: everything merged since 0.10.0.
 
 ### Added
 
