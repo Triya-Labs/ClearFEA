@@ -560,7 +560,7 @@ describe("telling a run's end", () => {
     act(() => runQueued(USER, watched()));
     await tick(POLL_FIRST_MS);
     expect(shown).toHaveLength(0);
-    states.r1 = apiRun("succeeded", "2026-12-19T10:00:00.000Z");
+    states.r1 = apiRun("succeeded", new Date().toISOString());
     await tick(2 * POLL_FIRST_MS);
     expect(screen.getAllByText("Run 3 of “Static, 5 kN” finished.")).toHaveLength(1);
     expect(shown.map((s) => [s.title, s.options?.body, s.options?.tag])).toEqual([["Run 3 of “Static, 5 kN” finished.", "Bracket study", "r1"]]);
@@ -574,7 +574,7 @@ describe("telling a run's end", () => {
     states.r1 = apiRun("solving");
     act(() => runQueued(USER, watched()));
     await tick(POLL_FIRST_MS);
-    states.r1 = apiRun("failed", "2026-12-19T10:00:00.000Z");
+    states.r1 = apiRun("failed", new Date().toISOString());
     await tick(2 * POLL_FIRST_MS);
     const toast = screen.getByText("Run 3 of “Static, 5 kN” failed.");
     // A run that did not finish stays on screen until it is closed.
@@ -589,7 +589,7 @@ describe("telling a run's end", () => {
     states.r1 = apiRun("solving");
     act(() => runQueued(USER, watched()));
     await tick(POLL_FIRST_MS);
-    states.r1 = apiRun("succeeded", "2026-12-19T10:00:00.000Z");
+    states.r1 = apiRun("succeeded", new Date().toISOString());
     await tick(2 * POLL_FIRST_MS);
     expect(screen.getByText("Run 3 of “Static, 5 kN” finished.")).toBeTruthy();
     expect(shown).toHaveLength(0);
@@ -603,7 +603,7 @@ describe("telling a run's end", () => {
     states.r1 = apiRun("solving");
     act(() => runQueued(USER, watched()));
     await tick(POLL_FIRST_MS);
-    states.r1 = apiRun("succeeded", "2026-12-19T10:00:00.000Z");
+    states.r1 = apiRun("succeeded", new Date().toISOString());
     await tick(2 * POLL_FIRST_MS);
     expect(screen.queryByText(/Run 3 of/)).toBeNull();
     expect(shown).toHaveLength(0);
@@ -614,7 +614,7 @@ describe("telling a run's end", () => {
     states.r2 = apiRun("solving");
     act(() => runQueued(USER, watched({ runId: "r2" })));
     await tick(POLL_FIRST_MS);
-    states.r2 = apiRun("succeeded", "2026-12-19T10:05:00.000Z");
+    states.r2 = apiRun("succeeded", new Date().toISOString());
     await tick(2 * POLL_FIRST_MS);
     expect(screen.getByText("Run 3 of “Static, 5 kN” finished.")).toBeTruthy();
     expect(unseenCount(readNotices(USER))).toBe(1);
@@ -627,7 +627,7 @@ describe("telling a run's end", () => {
     states.r1 = apiRun("solving");
     act(() => runQueued(USER, watched()));
     await tick(POLL_FIRST_MS);
-    states.r1 = apiRun("cancelled", "2026-12-19T10:00:00.000Z");
+    states.r1 = apiRun("cancelled", new Date().toISOString());
     await tick(2 * POLL_FIRST_MS);
     expect(screen.queryByText(/Run 3 of/)).toBeNull();
     expect(shown).toHaveLength(0);
@@ -641,7 +641,7 @@ describe("telling a run's end", () => {
     states.r1 = apiRun("solving");
     act(() => runQueued(USER, watched()));
     await tick(POLL_FIRST_MS);
-    states.r1 = apiRun("stopped", "2026-12-19T10:00:00.000Z");
+    states.r1 = apiRun("stopped", new Date().toISOString());
     await tick(2 * POLL_FIRST_MS);
     expect(shown[0]?.title).toBe("Run 3 of “Static, 5 kN” was stopped at its stop limit.");
     shown[0]?.instance.onclick?.();
