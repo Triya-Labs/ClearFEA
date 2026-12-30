@@ -265,6 +265,34 @@ def test_a_failed_uploads_words_hold_no_link_and_are_kept_short() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "why",
+    [
+        "a: Transfer x_https://h/x?X-Amz-Signature={sig} failed",
+        "a: Transfer 1https://h/x?X-Amz-Signature={sig} failed",
+        "a: answered 403: path /bucket/x?X-Amz-Signature={sig}",
+    ],
+)
+def test_a_signature_outside_a_plain_link_is_taken_out(why: str) -> None:
+    assert "ef" * 32 not in transfer_words(why.format(sig="ef" * 32))
+
+
+def test_a_storages_xml_answer_is_cut_down_to_its_code_and_message() -> None:
+    """The owner reads these words in the Messages panel: the storage's code and message, not its
+    markup, ids or its echo of the request."""
+    body = (
+        '<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code><Message>Request '
+        "has expired</Message><X-Amz-Expires>3600</X-Amz-Expires><RequestId>4442587FB7D0A2F9"
+        "</RequestId><Resource>https://account.r2.example/bucket/runs/r1/results.frd?"
+        "X-Amz-Signature=" + "cd" * 32 + "</Resource></Error>"
+    )
+    link = "https://account.r2.example/x"
+    words = transfer_words(f"results.frd: Transfer {link} answered 403: {body}")
+    told = "(results.frd: Transfer its link answered 403: AccessDenied, Request has expired)"
+    assert told in words
+    assert "<" not in words and "RequestId" not in words and "cd" * 32 not in words
+
+
 @pytest.fixture
 def pipes_ignored() -> Iterator[None]:
     """The fake API answers an upload the manager gave up on a connection the manager has closed

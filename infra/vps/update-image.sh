@@ -83,11 +83,16 @@ jobs_in_hand() {
   now=$(date +%s)
   for container in $containers; do
     # Removed since it was listed: its job is reported.
-    facts=$(docker inspect --format '{{.State.Status}} {{.State.FinishedAt}} {{.Created}}' \
-      "$container" 2>/dev/null) || continue
+    if ! facts=$(docker inspect --format '{{.State.Status}} {{.State.FinishedAt}} {{.Created}}' \
+      "$container" 2>&1); then
+      # Removed since it was listed: its job is reported. Any other failure is no answer.
+      case "$facts" in *"No such"*) continue ;; esac
+      return 0
+    fi
     read -r status finished created <<<"$facts"
     case "$status" in
-      running | paused | restarting | removing) return 0 ;;
+      # A removal that hangs is held to the hour as an ended container is.
+      running | paused | restarting) return 0 ;;
     esac
     # A created container never finished: Docker's FinishedAt is then the year 1.
     finished=$(date -d "$finished" +%s 2>/dev/null) || finished=0

@@ -1395,7 +1395,12 @@ class Manager:
             return str(refused), None
         except ApiError as error:
             log.warning("Job %s: an upload failed: %s", t.job.id, error)
-            return None, f"{sending}: {error}"
+            said = str(error)
+            # The claim's own links, whatever way the error quotes them (transfer_words takes
+            # out any other).
+            for link in uploads.values():
+                said = said.replace(link, "its link")
+            return None, f"{sending}: {said}"
         except DockerError as error:
             if error.status == 404:
                 # The job took its outputs folder away: it left nothing to upload.

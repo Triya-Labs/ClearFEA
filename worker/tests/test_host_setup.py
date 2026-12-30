@@ -114,6 +114,9 @@ elif name == "docker":
         # The job containers that are not running: {id: [status, finished, created]}.
         held = json.loads(flag("containers").read_text()) if flag("containers").exists() else {}
         started = flag("manager-started")
+        if args[-1] in held and flag("inspect-fails").exists():
+            print("Cannot connect to the Docker daemon", file=sys.stderr)
+            sys.exit(1)
         if args[-1] in held:
             print(" ".join(held[args[-1]]))
         elif args[-1] == "c0ffee" and flag("jobs").exists():
@@ -612,6 +615,7 @@ def _with_a_newer_image(host: Host) -> None:
         ("exited", 60, 400, "its outputs being uploaded"),
         ("created", None, 5, "its downloads being written into it"),
         ("dead", 30, 400, "ended by Docker and not yet reported"),
+        ("removing", 30, 400, "being removed"),
     ],
 )
 def test_a_job_container_that_does_not_run_still_holds_the_move(
@@ -668,6 +672,24 @@ def test_docker_that_does_not_list_its_containers_holds_the_move(host: Host) -> 
     """No answer is no sign that no job is in hand."""
     _with_a_newer_image(host)
     host.flag("ps-fails").touch()
+    done = host.update()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert ["try-restart", "clearfea-manager"] not in host.named("systemctl")
+
+
+def test_a_removal_that_hangs_is_held_to_the_hour(host: Host) -> None:
+    _with_a_newer_image(host)
+    host.job_containers(beef=("removing", _docker_time(3700), _docker_time(4000)))
+    done = host.update()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "the job container beef ended over an hour ago" in done.stdout
+    assert ["try-restart", "clearfea-manager"] in host.named("systemctl")
+
+
+def test_docker_that_lists_a_container_and_cannot_tell_of_it_holds_the_move(host: Host) -> None:
+    _with_a_newer_image(host)
+    host.job_containers(beef=("exited", _docker_time(7200), _docker_time(7300)))
+    host.flag("inspect-fails").touch()
     done = host.update()
     assert done.returncode == 0, done.stdout + done.stderr
     assert ["try-restart", "clearfea-manager"] not in host.named("systemctl")
