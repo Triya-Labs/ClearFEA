@@ -594,7 +594,8 @@ const DENIED = {
   run: "This test server has no solver time left for your account.",
   admit: "This test server is not taking work at the moment.",
 };
-const RETRY_AT = "2099-01-01T00:00:00.000Z";
+/** Two years from when the file is loaded, so that its Retry-After is over a year on any date (M24.42). */
+const RETRY_AT = new Date(Date.now() + 2 * 365 * 86_400_000).toISOString();
 
 /**
  * A scheduler that refuses everything (M18.3): every job at `admit`, every host at
