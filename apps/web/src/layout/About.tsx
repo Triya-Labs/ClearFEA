@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The About box (SPEC 18.6, 13.1; M24.5, ADR-370), opened from the Help menu: ClearFEA's own
-// licence and the commit that is running, the solver's and mesher's versions as the project's runs
+// licence, the version and the commit that are running (M22.41, ADR-427), the solver's and mesher's versions as the project's runs
 // recorded them (the status bar's until M25.8, ADR-348 item 12), and every piece of software it
 // runs on or ships with its licence and where its source is (`licences.ts`). It sends nothing:
 // the commit is the capabilities' that the footer reads, and the versions are the runs' own.
@@ -12,7 +12,8 @@ import { capabilities } from "../api/capabilities";
 import { REPOSITORY_URL } from "../landing/content";
 import { Button, Dialog, Group, ReadRow, ValueTable } from "../ui";
 import { LICENCE_PLACES, LICENCES, OWN_LICENCE } from "./licences";
-import { commitText } from "./StatusBar";
+import { VERSION } from "../version";
+import { commitText, isHash } from "./StatusBar";
 import "./about.css";
 
 /** This repository's licence file, which the About box links. */
@@ -29,14 +30,14 @@ function Link({ href, children }: { href: string; children: string }) {
   );
 }
 
-/** The running commit, linked to its source where it is a commit of this repository. */
+/** The version, and the running commit linked to its source where it is a commit of this repository. */
 function Running({ commits }: { commits: Capabilities["commits"] | null }) {
-  if (commits === null) return <>Not known: this site did not answer.</>;
+  if (commits === null) return <>{`ClearFEA ${VERSION}. The commit is not known: this site did not answer.`}</>;
   const { workbench, server } = commits;
-  const hash = /^[0-9a-f]{7,40}$/.test(workbench);
   return (
     <>
-      {hash ? <Link href={`${REPOSITORY_URL}/tree/${workbench}`}>{`ClearFEA ${commitText(workbench)}`}</Link> : `ClearFEA ${workbench}`}
+      {`ClearFEA ${VERSION}, `}
+      {isHash(workbench) ? <Link href={`${REPOSITORY_URL}/tree/${workbench}`}>{`commit ${commitText(workbench)}`}</Link> : `from a working copy (${workbench})`}
       {server !== undefined && server.trim() !== "" && `, and this site's own code ${commitText(server.trim())}`}
     </>
   );

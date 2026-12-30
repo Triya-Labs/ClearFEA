@@ -6,8 +6,9 @@
 // run's record, and `engineText` below is kept for the About box (M24.5). Profile, Usage, Admin
 // and Sign out moved to the title bar's user menu.
 // Everywhere, at its right end, the footer of SPEC 17.15 (M22.5a, ADR-323 reading 7, ADR-343): the
-// links a server gives (Home, Status, Terms, Privacy) and the running line, both from the page's
-// one read of the capabilities.
+// links a server gives (Home, Status, Terms, Privacy), from the page's one read of the
+// capabilities, and the running line: ClearFEA's version (M22.41, ADR-427), with the commits that
+// are running in its tooltip and in the About box.
 
 import type { Capabilities, RunView } from "@clearfea/spec";
 import { ChevronDown, ChevronUp, MessageSquare, MousePointer2, ScrollText } from "lucide-react";
@@ -16,6 +17,7 @@ import { siteAddress } from "../api/address";
 import { capabilities } from "../api/capabilities";
 import { fetchHealth, type HealthState } from "../api/health";
 import { REPOSITORY_URL } from "../landing/content";
+import { VERSION } from "../version";
 import { SeverityIcon } from "./Dock";
 import { type Counts, countText, SEVERITIES } from "./messages";
 
@@ -68,21 +70,38 @@ export function footerAddress(address: string | undefined): string | null {
   return siteAddress(address);
 }
 
-/** A commit as the running line shows it: a hash cut to seven characters, anything else as it is. */
+/** A commit as the running line's tooltip and the About box show it: a hash cut to seven characters, anything else as it is. */
 export function commitText(commit: string): string {
   return isHash(commit) ? commit.slice(0, 7) : commit;
 }
 
 /** Whether a commit is a hash, which alone names a commit of the repository; `development` does not. */
-function isHash(commit: string): boolean {
+export function isHash(commit: string): boolean {
   return /^[0-9a-f]{7,40}$/.test(commit);
 }
 
+/** The source of the version that is running: this repository at the version's release tag. */
+export const VERSION_SOURCE = `${REPOSITORY_URL}/tree/v${VERSION}`;
+
 /**
- * The footer (SPEC 17.15, 18.6): the links the server gives, each in a new tab, then the running
- * line, "ClearFEA" and this repository's commit, linked to that commit, with the server's own
- * commit beside it where it gives one, unlinked. Nothing until the capabilities answer, and
- * nothing where they cannot be read.
+ * The running line's tooltip: the version and the commits that are running, this repository's and
+ * a server's own where it gives one, or the version alone while the capabilities have not answered
+ * or where they cannot be read.
+ */
+export function runningTitle(commits: Capabilities["commits"] | null): string {
+  const shown = `ClearFEA ${VERSION}`;
+  if (commits === null) return shown;
+  const { workbench, server } = commits;
+  const own = isHash(workbench) ? `${shown}, commit ${commitText(workbench)}` : `${shown}, from a working copy (${workbench}), not from a commit`;
+  return server !== undefined && server.trim() !== "" ? `${own}; this site's own code ${commitText(server.trim())}` : own;
+}
+
+/**
+ * The footer (SPEC 17.15, 18.6): the links the server gives, each in a new tab, once the
+ * capabilities answer, then the running line, "ClearFEA" and the version linked to the source at
+ * that version's tag (ADR-427), so the source stays one click away. The commits
+ * that are running, which the line showed until then, are in its tooltip and in the About box,
+ * where this repository's is linked to its source.
  */
 function SiteFooter() {
   const [offered, setOffered] = useState<Pick<Capabilities, "links" | "commits"> | null>(null);
@@ -97,12 +116,10 @@ function SiteFooter() {
     };
   }, []);
 
-  if (offered === null) return null;
   const links = FOOTER_LINKS.flatMap(({ key, label }) => {
-    const href = footerAddress(offered.links[key]);
+    const href = footerAddress(offered?.links[key]);
     return href === null ? [] : [{ label, href }];
   });
-  const { workbench, server } = offered.commits;
   return (
     <span className="status-site">
       {links.length > 0 && (
@@ -114,18 +131,13 @@ function SiteFooter() {
           ))}
         </nav>
       )}
-      <span className="status-running" data-testid="status-running">
-        <span title={isHash(workbench) ? "The commit of ClearFEA that is running" : "ClearFEA is running from a working copy, not from a commit"}>
+      <span className="status-running" data-testid="status-running" title={runningTitle(offered?.commits ?? null)}>
+        <span>
           ClearFEA{" "}
-          {isHash(workbench) ? (
-            <a href={`${REPOSITORY_URL}/commit/${workbench}`} target="_blank" rel="noopener noreferrer">
-              {commitText(workbench)}
-            </a>
-          ) : (
-            workbench
-          )}
+          <a href={VERSION_SOURCE} target="_blank" rel="noopener noreferrer">
+            {VERSION}
+          </a>
         </span>
-        {server !== undefined && server.trim() !== "" && <span title="This site's own commit">this site {commitText(server.trim())}</span>}
       </span>
     </span>
   );

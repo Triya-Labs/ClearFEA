@@ -4,6 +4,12 @@ What changed for users of ClearFEA, release by release. The format follows Keep 
 
 ## Unreleased
 
+## 0.11.1 - 2026-12-30
+
+### Changed
+
+- **The version in the status bar.** The status bar's right end shows the version of ClearFEA that is running, such as 0.11.1, in place of the commit codes, linked to the source of that version. Point at it, or open About in the Help menu, to see the commits.
+
 ## 0.11.0 - 2026-12-27
 
 The launch release: everything merged since 0.10.0.
