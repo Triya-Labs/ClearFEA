@@ -2,7 +2,7 @@
   {
     "file": "suite.md",
     "title": "Verification cases",
-    "description": "the [phase-end run](https://github.com/Triya-Labs/ClearFEA/actions/runs/51542169882) on `main` at commit 2bdae82 on 2026-12-24 (`make verify` in GitHub Actions, ADR-037)."
+    "description": "the [phase-end run](https://github.com/Triya-Labs/ClearFEA/actions/runs/52117712604) on `main` at commit 0b04bf5, the release tag v0.11.0, on 2026-12-27 (`make verify` in GitHub Actions, ADR-037)."
   },
   {
     "file": "acceptance.md",
