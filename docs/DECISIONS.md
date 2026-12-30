@@ -8829,3 +8829,22 @@ So the five parts the check reaches in time were stopped, though all five mesh, 
 **Known limits.** Another tab of the ribbon chosen in the same workspace does not count: Start setup then opens Model as before. Create simulation in the Simulations panel still opens the new simulation when its answer comes, wherever the person is by then (parked).
 
 **Verification.** `apps/web/test/Setup.test.tsx`: Prepare and Solve pressed before the answer, Check geometry opened before it, and another simulation opened and changed before it; the four fail on `main`. In Chromium against a real server the old E-15, without its new wait, passes on this branch with the answer 0, 40, 60, 80, 100, 120, 140 and 200 ms late; and the new wait, tried on `main`'s own app, passes at 40, 60 and 120 ms. `make e2e`: 40 of 40.
+
+### ADR-427: The status bar shows the version that is running; the commits move to its tooltip and the About box
+
+2026-12-30 · Asked for by the maintainer, built by the session of M22.41. Web app and the version files only: no route, schema, migration, policy, ledger, seam, worker, solver input or physics-critical module. It reads SPEC 17.15 `commits` and 18.6 ("the running site shows both commits", "the app footer shows the commit that is running") and ADR-343, which stand otherwise.
+
+**Context.** Since M22.5a the running line at the status bar's right end read "ClearFEA 0b04bf5 · this site 4167979": this repository's commit, linked, and a server's own beside it. The maintainer asked for the version in their place: a person reading the status bar learns nothing from two commit codes, and the version is the number the changelog, the report and the release tags use.
+
+**Decision.**
+
+1. *The line reads "ClearFEA" and the version*, such as "ClearFEA 0.11.1", the version linked to this repository at its release tag (`/tree/v0.11.1`, `VERSION_SOURCE`), so the source of what runs stays one click away. The version is `apps/web/package.json`'s, read into the bundle at build time (`apps/web/src/version.ts`); `worker/tests/test_package.py` holds it to every other file that states the version (ADR-408 item 8), and the page and the API are built from one commit, so it is the server's version too.
+2. *The line is drawn at once*, before the capabilities answer and where they cannot be read; only the links wait for them, as before.
+3. *The commits stay one step away*: the line's tooltip names this repository's commit (a hash cut to seven characters, or "from a working copy" for anything else) and a server's own after "this site's own code", and the About box's Running row gives the version, this repository's commit linked to its source, and a server's own. So the running site still shows both commits, and `GET /api/health` still reports the running commit.
+4. *Nothing a server gives changes*: `commits.workbench` and `commits.server` are read as before. A server's own text is no longer on the line; it is in the tooltip and the About box, as text.
+
+**Not chosen.** *A version from the capabilities*: a change of the shared schema and of the seam's open default for a number the page already has from its own build. *Linking the version to the commit*: the commit is what the line no longer shows, and the tag is the name the changelog and the release use. *The commit after a `+`, as the worker reports it*: that is the code the maintainer asked to take off the line.
+
+**Known limits.** Between releases, a build of `main` shows the number of the release being made until that release is tagged, and its link finds no tag until then; a build of a release tag shows that release's number. This change is itself the release 0.11.1, at the maintainer's word of the same day. The user guide's committed pictures show no running line, so none is taken again.
+
+**Verification.** `apps/web/test/footer.test.tsx` (the line, its tooltip with each kind of commit, the version equal to `package.json`'s, and the line where the capabilities fail) and `apps/web/test/about.test.tsx` (the Running row with a hash, a working copy and no answer); screenshots before and after at 1280 and 1920 px, light and dark.

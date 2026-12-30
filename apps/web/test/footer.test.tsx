@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The footer (SPEC 17.15 `links` and `commits`, 18.6; M22.5a, ADR-323 reading 7, ADR-343): the
 // status bar, which every page draws, ends with the links a server gives (Home, Status, Terms,
-// Privacy, each only where given, in a new tab) and the running line: "ClearFEA" and this
-// repository's commit, linked to that commit, and the server's own commit beside it where given,
-// unlinked. With this repository's own answer, no links and the commit of the build, the running
-// line stands alone.
+// Privacy, each only where given, in a new tab) and the running line: "ClearFEA" and the version
+// (M22.41, ADR-427), with this repository's commit and a server's own, where given, in its tooltip
+// and no commit on the line. With this repository's own answer, no links, the running line stands
+// alone.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Capabilities } from "@clearfea/spec";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetCapabilities } from "../src/api/capabilities";
 import { REPOSITORY_URL } from "../src/landing/content";
-import { commitText, FOOTER_LINKS, footerAddress, StatusBar, type WorkbenchStatus } from "../src/layout/StatusBar";
+import { commitText, FOOTER_LINKS, footerAddress, runningTitle, StatusBar, VERSION_SOURCE, type WorkbenchStatus } from "../src/layout/StatusBar";
+import { VERSION } from "../src/version";
 
 /** This repository's own answer: everything optional off. */
 const OPEN: Capabilities = {
@@ -48,8 +51,12 @@ function serve(links: Capabilities["links"], commits: Capabilities["commits"], c
   return fetched;
 }
 
-/** The running line, once the capabilities answered. */
-const running = () => screen.findByTestId("status-running");
+/** The running line, once the capabilities answered (its tooltip names the commits then). */
+const running = async () => {
+  const line = await screen.findByTestId("status-running");
+  await waitFor(() => expect(line.getAttribute("title")).toContain(","));
+  return line;
+};
 
 /** The footer's links as the screen shows them: word and address, in order. */
 function shownLinks(): [string, string | null][] {
@@ -79,10 +86,10 @@ describe("the footer's links (SPEC 17.15 `links`)", () => {
   it("shows no link with the open default: the running line stands alone", async () => {
     serve({}, { workbench: "development" });
     render(<StatusBar />);
-    expect((await running()).textContent).toBe("ClearFEA development");
+    expect((await running()).textContent).toBe(`ClearFEA ${VERSION}`);
     expect(shownLinks()).toEqual([]);
     expect(screen.queryByRole("navigation")).toBeNull();
-    expect(within(screen.getByRole("contentinfo")).queryAllByRole("link")).toEqual([]);
+    expect(within(screen.getByRole("contentinfo")).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([VERSION_SOURCE]);
   });
 
   it.each(FOOTER_LINKS.map(({ key, label }) => [key, label] as const))("shows %s alone, as %s, in a new tab", async (key, label) => {
@@ -122,57 +129,67 @@ describe("the footer's links (SPEC 17.15 `links`)", () => {
   });
 });
 
-describe("the running line (SPEC 17.15 `commits`)", () => {
-  it("shows the commit `development` without a link", async () => {
-    serve({}, { workbench: "development" });
-    render(<StatusBar />);
-    const line = await running();
-    expect(line.textContent).toBe("ClearFEA development");
-    expect(within(line).queryByRole("link")).toBeNull();
+describe("the running line (SPEC 17.15 `commits`, ADR-427)", () => {
+  it("states the version of package.json, which every file that states the version holds", async () => {
+    const own = JSON.parse(readFileSync(join(__dirname, "../package.json"), "utf8")) as { version: string };
+    expect(VERSION).toBe(own.version);
+    expect(VERSION).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it("links this repository's commit to that commit, cut to seven characters", async () => {
+  it("shows the version and no commit, linked to the source at the version's tag, with the commit in its tooltip", async () => {
     serve({}, { workbench: HASH });
     render(<StatusBar />);
     const line = await running();
-    expect(line.textContent).toBe("ClearFEA 8fcd059");
-    const link = within(line).getByRole("link", { name: "8fcd059" });
-    expect(link.getAttribute("href")).toBe(`${REPOSITORY_URL}/commit/${HASH}`);
+    expect(line.textContent).toBe(`ClearFEA ${VERSION}`);
+    expect(line.textContent).not.toContain("8fcd059");
+    const link = within(line).getByRole("link", { name: VERSION });
+    expect(link.getAttribute("href")).toBe(`${REPOSITORY_URL}/tree/v${VERSION}`);
+    expect(VERSION_SOURCE).toBe(`${REPOSITORY_URL}/tree/v${VERSION}`);
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(line.getAttribute("title")).toBe(`ClearFEA ${VERSION}, commit 8fcd059`);
   });
 
-  it("shows a server's own commit beside it, unlinked", async () => {
+  it("says in its tooltip that a working copy is not a commit", async () => {
+    serve({}, { workbench: "development" });
+    render(<StatusBar />);
+    const line = await running();
+    expect(line.textContent).toBe(`ClearFEA ${VERSION}`);
+    expect(line.getAttribute("title")).toBe(`ClearFEA ${VERSION}, from a working copy (development), not from a commit`);
+  });
+
+  it("puts a server's own commit in the tooltip, not on the line", async () => {
     serve({}, { workbench: HASH, server: SERVER_HASH });
     render(<StatusBar />);
     const line = await running();
-    expect(line.textContent).toBe("ClearFEA 8fcd059this site 0a1b2c3");
-    expect(within(line).getAllByRole("link")).toHaveLength(1);
-    expect(within(line).getByText("this site 0a1b2c3").closest("a")).toBeNull();
+    expect(line.textContent).toBe(`ClearFEA ${VERSION}`);
+    expect(screen.queryByText(/this site/)).toBeNull();
+    expect(line.getAttribute("title")).toBe(`ClearFEA ${VERSION}, commit 8fcd059; this site's own code 0a1b2c3`);
   });
 
-  it("shows a server's commit that is not a hash as it is, and never links it", async () => {
-    serve({}, { workbench: "development", server: "release 2026.12 <b>" });
-    render(<StatusBar />);
-    const line = await running();
-    expect(line.textContent).toBe("ClearFEA developmentthis site release 2026.12 <b>");
-    expect(within(line).queryByRole("link")).toBeNull();
-    expect(line.querySelector("b")).toBeNull();
+  it("gives a server's commit that is not a hash as it is, as text", () => {
+    expect(runningTitle({ workbench: "development", server: "release 2026.12 <b>" })).toBe(
+      `ClearFEA ${VERSION}, from a working copy (development), not from a commit; this site's own code release 2026.12 <b>`,
+    );
+    expect(runningTitle({ workbench: HASH, server: "  " })).toBe(`ClearFEA ${VERSION}, commit 8fcd059`);
   });
 
-  it("links nothing that is not a hash", () => {
+  it("cuts a hash to seven characters and leaves anything else as it is", () => {
     expect(commitText(HASH)).toBe("8fcd059");
     expect(commitText("abc1234")).toBe("abc1234");
     expect(commitText("development")).toBe("development");
     expect(commitText("v1.2.0")).toBe("v1.2.0");
   });
 
-  it("draws nothing where the capabilities cannot be read", async () => {
+  it("shows the version alone, and no link, where the capabilities cannot be read", async () => {
     const fetched = serve({ home: ALL.home }, { workbench: HASH }, 500);
     render(<StatusBar />);
     await waitFor(() => expect(fetched.mock.calls.some(([path]) => String(path) === "/api/capabilities")).toBe(true));
     await screen.findByText("API connected");
-    expect(screen.queryByTestId("status-running")).toBeNull();
+    const line = screen.getByTestId("status-running");
+    expect(line.textContent).toBe(`ClearFEA ${VERSION}`);
+    expect(line.getAttribute("title")).toBe(`ClearFEA ${VERSION}`);
+    expect(within(line).getByRole("link", { name: VERSION }).getAttribute("href")).toBe(VERSION_SOURCE);
     expect(shownLinks()).toEqual([]);
   });
 });

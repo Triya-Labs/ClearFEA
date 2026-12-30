@@ -232,7 +232,7 @@ In Advanced mode the panel ends with **Solver input**, folded by default: the li
 | **Log** | The open run's solver log |
 | **Statistics**, **Quality**, **Issues** | Shown when the mesh or the geometry has content for them ([Mesh quality](#mesh-quality)) |
 
-The status bar shows the unit system, the selection, the project's jobs (imports, meshes, runs, reports) with their state, the message counts and whether the server responds. Click a job to open it. It ends with the links the server gives (Home, Status, Terms, Privacy, where it has them) and the ClearFEA commit that is running.
+The status bar shows the unit system, the selection, the project's jobs (imports, meshes, runs, reports) with their state, the message counts and whether the server responds. Click a job to open it. It ends with the links the server gives (Home, Status, Terms, Privacy, where it has them) and the version of ClearFEA that is running, which opens its source. Point at the version to see the commit it was built from; **About** in the Help menu gives it too, linked to its source.
 
 ![Messages open below the viewer](images/guide/messages.jpg)
 

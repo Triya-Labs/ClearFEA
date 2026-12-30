@@ -421,6 +421,7 @@ Full wording of each task, what it changes, its exit test and what it waits for 
 - [x] M22.38 A part that intersects itself can be simulated after a warning, and the geometry check says where and folds its long lists (faults 5 and 13 of a click by click check of the workflow; 2026-12-24, ADR-423)
 - [x] M22.39 A run on a part that intersects itself warns first, and its report says so (from the second read of M22.38; 2026-12-24, ADR-424)
 - [x] M22.40 Start setup leaves a person who has gone elsewhere where they are, and the browser tests wait for it (from the red phase-end run 51637279150; 2026-12-24, ADR-425)
+- [x] M22.41 The status bar shows the version, not the commits (asked for by the maintainer; 2026-12-30, ADR-427)
 - [x] Exit: each place of SPEC 17.15 rendered in unit tests with its capability on and off, the open default unchanged with everything off; the phase-end run green on `main` (checked 2026-12-21 at M24.11: every place has its on and off tests, listed in the Milestones table; the phase-end run on `main` 6d84d75, after every M22 task, is green, [run 50648105932](https://github.com/Triya-Labs/ClearFEA/actions/runs/50648105932); again 2026-12-26 for the tasks added since, M22.18 to M22.40: all merged, and the phase-end run on `main` be7f59e, which holds them, is green, [run 51661747838](https://github.com/Triya-Labs/ClearFEA/actions/runs/51661747838))
 
 ### M20 Gate step 3, Prepare (planned in detail 2026-12-11, ADR-210)
@@ -1817,6 +1818,7 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 
 ### 2026-12-30
 
+- M22.41 (ADR-427; web app and the version files only): the status bar's running line reads "ClearFEA 0.11.1", the version linked to the source at the tag `v0.11.1`, in place of "ClearFEA <commit> · this site <commit>", as the maintainer asked; the commits are in its tooltip and in the About box, which links this repository's to its source. The version is `apps/web/package.json`'s (`apps/web/src/version.ts`), drawn at once, before the capabilities answer and where they fail. The maintainer asked the same day for it to be released as 0.11.1: the version files state 0.11.1 and the changelog has its section `## 0.11.1 - 2026-12-30`, with Unreleased empty above it; the tag is his. Nothing a server gives changed: `commits.server` is read as before and shown in the tooltip and the About box.
 - M24 closed (documents only; no decision record, no code): the maintainer made the release tag `v0.11.0` on 0b04bf5 on 2026-12-27, the commit of the release pull request, where the phase-end run, [run 52117712604](https://github.com/Triya-Labs/ClearFEA/actions/runs/52117712604), is green in all seven jobs (table above). The published verification results are written again from that run's log (`verification/results/suite.md`, `sources.json`, `docs/VERIFICATION_RESULTS.md`): 720 of 720 checks in 59 cases, as before; beside the times, only round-off of reactions that should be zero moved. The acceptance cases' table is unchanged, since the phase-end run does not run them.
 
 ### 2026-12-27

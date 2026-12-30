@@ -13,6 +13,7 @@ import { LIMITATIONS_CHAPTER, LIMITATIONS_PATH } from "../src/docs/address";
 import { REPOSITORY_URL } from "../src/landing/content";
 import { About, NO_ENGINES } from "../src/layout/About";
 import { LICENCE_PLACES, LICENCES } from "../src/layout/licences";
+import { VERSION } from "../src/version";
 
 const ROOT = join(__dirname, "../../..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -129,16 +130,16 @@ afterEach(() => {
 });
 
 describe("the About box (M24.5)", () => {
-  it("states ClearFEA's licence, the commit running with its source, the engines a run recorded, and every licence", async () => {
+  it("states ClearFEA's licence, the version and the commit running with its source, the engines a run recorded, and every licence", async () => {
     serve({ workbench: HASH, server: "abcdef0123456789" });
     const closed = vi.fn();
     render(<About engines="CalculiX 2.21 · Gmsh 4.15.2" onClose={closed} />);
     const dialog = screen.getByRole("dialog", { name: "About ClearFEA" });
     const licence = within(dialog).getByRole("link", { name: /GNU Affero General Public License, version 3 or later/ });
     expect(licence.getAttribute("href")).toBe(`${REPOSITORY_URL}/blob/main/LICENSE`);
-    const running = await within(dialog).findByRole("link", { name: "ClearFEA 8fcd059" });
+    const running = await within(dialog).findByRole("link", { name: "commit 8fcd059" });
     expect(running.getAttribute("href")).toBe(`${REPOSITORY_URL}/tree/${HASH}`);
-    expect(dialog.textContent).toContain("this site's own code abcdef0");
+    expect(dialog.textContent).toContain(`ClearFEA ${VERSION}, commit 8fcd059, and this site's own code abcdef0`);
     expect(dialog.textContent).toContain("CalculiX 2.21 · Gmsh 4.15.2");
     for (const { title } of LICENCE_PLACES) {
       const group = within(dialog).getByRole("group", { name: title });
@@ -158,15 +159,15 @@ describe("the About box (M24.5)", () => {
     render(<About engines={null} onClose={() => {}} />);
     const dialog = screen.getByRole("dialog", { name: "About ClearFEA" });
     expect(dialog.textContent).toContain(NO_ENGINES);
-    await waitFor(() => expect(dialog.textContent).toContain("ClearFEA development"));
-    expect(within(dialog).queryByRole("link", { name: /ClearFEA development/ })).toBeNull();
+    await waitFor(() => expect(dialog.textContent).toContain(`ClearFEA ${VERSION}, from a working copy (development)`));
+    expect(within(dialog).queryByRole("link", { name: /development/ })).toBeNull();
   });
 
-  it("says so when the site does not answer, and still lists the licences", async () => {
+  it("gives the version and says the commit is not known when the site does not answer, and still lists the licences", async () => {
     serve({ workbench: HASH }, 503);
     render(<About engines={null} onClose={() => {}} />);
     const dialog = screen.getByRole("dialog", { name: "About ClearFEA" });
-    await waitFor(() => expect(dialog.textContent).toContain("Not known: this site did not answer."));
+    await waitFor(() => expect(dialog.textContent).toContain(`ClearFEA ${VERSION}. The commit is not known: this site did not answer.`));
     expect(within(dialog).getByRole("rowheader", { name: /^Gmsh/ })).toBeTruthy();
   });
 
