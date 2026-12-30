@@ -7,6 +7,7 @@ What changed for users of ClearFEA, release by release. The format follows Keep 
 ### Fixed
 
 - **A run is no longer lost while a solver machine updates itself.** A machine moving to a new version of ClearFEA now waits until every job it holds has finished sending its results, and a job whose results could not be sent says which file and why on its failure.
+- **A brief storage or network failure no longer fails a job.** Sending a job's results, or fetching its files, is tried again for over a minute when storage or the network fails for a moment, each time from the start of the file, while a link that is refused still fails at once with the reason.
 
 ## 0.11.1 - 2026-12-30
 

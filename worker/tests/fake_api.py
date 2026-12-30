@@ -56,6 +56,15 @@ class FakeApi:
         self.uploads: dict[tuple[str, str], bytes] = {}
         #: Transfers of a file name to answer with a server error before one succeeds.
         self.transfer_failures: dict[str, int] = {}
+        #: The status, body and content type a failure of transfer_failures answers with: a
+        #: server error unless a test names another, such as storage's 400 RequestTimeout.
+        self.transfer_answer: tuple[int, bytes, str] = (
+            500,
+            json.dumps({"error": "Network connection lost."}).encode(),
+            "application/json",
+        )
+        #: Every request for a file, answered or failed, by file name.
+        self.transfer_tries: dict[str, int] = {}
         #: When set, the API is one from before M23.1a: its closed schemas refuse a check-in's
         #: slot table and image tag and a claim's slot class (HTTP 400).
         self.older = False
@@ -205,13 +214,20 @@ class FakeApi:
                 return parts[3], parts[5]
 
             def _failed(self) -> bool:
-                """Answers 500 while the file still has failures to give (transfer_failures)."""
+                """Answers transfer_answer (a 500 unless a test names another) while the file still
+                has failures to give (transfer_failures)."""
                 name = self._file_key()[1]
+                api.transfer_tries[name] = api.transfer_tries.get(name, 0) + 1
                 if api.transfer_failures.get(name, 0) <= 0:
                     return False
                 api.transfer_failures[name] -= 1
                 self.rfile.read(int(self.headers.get("Content-Length", 0)))
-                self._send(500, {"error": "Network connection lost."})
+                status, data, kind = api.transfer_answer
+                self.send_response(status)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
                 return True
 
             def do_GET(self) -> None:  # noqa: N802 (name fixed by BaseHTTPRequestHandler)

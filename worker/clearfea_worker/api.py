@@ -5,8 +5,11 @@ HTTP through the standard library. Request and response shapes are the Pydantic 
 generated from packages/spec/schemas/jobs.schema.json.
 """
 
+import http.client
+import io
 import json
 import logging
+import re
 import shutil
 import time
 import urllib.error
@@ -73,12 +76,23 @@ class AccessBlocked(ApiError):
     usual pace cannot help, so the worker backs off."""
 
 
-#: Pauses before the second and third try of a file transfer that failed on the server's side
-#: or on the connection. The local API (wrangler dev) drops the next request after a transfer
-#: of about a gigabyte, the raw output of a modal run at its element limit (M9.1); storage in
-#: the cloud can fail a request now and then too. A transfer sends or fetches the whole file
-#: again, so a retry cannot store half of one.
-TRANSFER_RETRY_PAUSES = (1.0, 4.0)
+#: Pauses before each further try of a file transfer that failed in a way a retry can fix (M9.1,
+#: M24.44): the local API (wrangler dev) drops the next request after a transfer of about a
+#: gigabyte, the raw output of a modal run at its element limit, and storage in the cloud or the
+#: network to it can fail a request now and then, for longer than a few seconds. Five tries in
+#: about 80 s. A transfer sends or fetches the whole file again from its start, so a retry cannot
+#: store half of one or one twice: an upload replaces the object whole, and storage keeps no
+#: object of a request whose body did not reach its length (ADR-429).
+TRANSFER_RETRY_PAUSES = (1.0, 4.0, 15.0, 60.0)
+
+#: The longest a 429's or a 503's Retry-After lengthens a pause to, in seconds (M24.44).
+RETRY_AFTER_MAX = 60.0
+
+#: The codes in a storage's XML answer of 400 that say the request was cut off or too slow on
+#: its way, not refused: S3's and R2's RequestTimeout (the body stopped coming) and IncompleteBody
+#: (it ended before its length). Any other 400, and every 401, 403 and 404 (a link expired,
+#: wrong or refused), is a refusal that a retry would only repeat (M24.44).
+RETRYABLE_400_CODES = ("RequestTimeout", "IncompleteBody")
 
 #: Sent with every request. Cloudflare, in front of the live site, refuses urllib's default
 #: "Python-urllib/3.x" agent with "error code: 1010" (M10.9), so a machine with it never gets a job.
@@ -89,11 +103,56 @@ def _is_json(content_type: str | None) -> bool:
     return (content_type or "").split(";")[0].strip().lower() == "application/json"
 
 
-def _retryable(error: Exception) -> bool:
-    """A 5xx answer or no answer at all; a 4xx answer would only be repeated."""
+def _storage_code(body: bytes) -> str | None:
+    """The Code of a storage's XML error answer, or None."""
+    match = re.search(rb"<Code>\s*([A-Za-z]+)\s*</Code>", body)
+    return match.group(1).decode() if match else None
+
+
+def _retryable(error: Exception, body: bytes = b"") -> bool:
+    """Whether a retry can fix a failed transfer (M24.44): a 5xx answer; a 408 or a 429; a 400
+    whose storage code says the body was cut off or too slow (RETRYABLE_400_CODES); or no answer
+    at all (a connection refused, reset or timed out, a name not found, an answer cut off). Any
+    other 4xx answer would only be repeated."""
     if isinstance(error, urllib.error.HTTPError):
-        return error.code >= 500
-    return isinstance(error, urllib.error.URLError | OSError)
+        if error.code >= 500 or error.code in (408, 429):
+            return True
+        return error.code == 400 and _storage_code(body) in RETRYABLE_400_CODES
+    return isinstance(error, urllib.error.URLError | OSError | http.client.HTTPException)
+
+
+def _retry_after(error: Exception) -> float | None:
+    """A 429's or a 503's Retry-After in seconds, at most RETRY_AFTER_MAX; None without one."""
+    if not isinstance(error, urllib.error.HTTPError) or error.code not in (429, 503):
+        return None
+    value = (error.headers.get("Retry-After") or "").strip() if error.headers else ""
+    if not value.isdigit():
+        return None
+    return min(float(value), RETRY_AFTER_MAX)
+
+
+class _Exact(io.RawIOBase):
+    """A body that gives exactly ``size`` bytes of ``stream`` (M24.44): a stream that ends early
+    fails the try with an OSError, which a retry sends again from the start, before the request
+    could reach its end short; a longer one is cut at its length, which the request names."""
+
+    def __init__(self, stream: BinaryIO, size: int) -> None:
+        super().__init__()
+        self._stream = stream
+        self._left = size
+
+    def readable(self) -> bool:
+        return True
+
+    def read(self, size: int = -1) -> bytes:  # type: ignore[override]
+        if self._left <= 0:
+            return b""
+        want = self._left if size is None or size < 0 else min(size, self._left)
+        chunk = self._stream.read(want)
+        if not chunk:
+            raise OSError(f"The file to send ended {self._left} bytes before its length.")
+        self._left -= len(chunk)
+        return chunk
 
 
 class ApiClient:
@@ -143,13 +202,12 @@ class ApiClient:
             "(docs/DEPLOYMENT.md section 1.8)."
         )
 
-    def _transfer_error(self, url: str, error: Exception) -> ApiError:
+    def _transfer_error(self, url: str, error: Exception, body: bytes = b"") -> ApiError:
         if isinstance(error, urllib.error.HTTPError):
-            raw = error.read()
             try:
-                message = json.loads(raw).get("error", raw.decode(errors="replace"))
+                message = json.loads(body).get("error", body.decode(errors="replace"))
             except (ValueError, AttributeError):
-                message = raw.decode(errors="replace")
+                message = body.decode(errors="replace")
             return ApiError(f"Transfer {url} answered {error.code}: {message}")
         return ApiError(f"Transfer {url} failed: {getattr(error, 'reason', error)}")
 
@@ -163,8 +221,16 @@ class ApiClient:
                 kind = response.headers.get("Content-Type", "")
                 if url.startswith(f"{self._base_url}/") and kind.startswith("text/html"):
                     raise self._blocked(response.status)
+                length = response.headers.get("Content-Length")
                 with destination.open("wb") as f:
                     shutil.copyfileobj(response, f)
+                    written = f.tell()
+                # http.client gives a body cut off half way as its end, without IncompleteRead,
+                # when it is read in pieces: a short file is tried again, never kept (M24.44).
+                if length is not None and length.isdigit() and written != int(length):
+                    raise OSError(
+                        f"The download ended at {written} bytes of the {length} it names."
+                    )
 
         self._transfer(url, fetch)
 
@@ -178,16 +244,23 @@ class ApiClient:
 
         def send() -> None:
             with source.open("rb") as f:
-                request = urllib.request.Request(url, data=f, method="PUT", headers=headers)
+                body = _Exact(f, int(headers["Content-Length"]))
+                request = urllib.request.Request(url, data=body, method="PUT", headers=headers)
                 with urllib.request.urlopen(request, timeout=self._timeout) as response:
                     response.read()
 
         self._transfer(url, send)
 
-    def fetch(self, url: str, into: Callable[[BinaryIO, int], None]) -> None:
+    def fetch(
+        self,
+        url: str,
+        into: Callable[[BinaryIO, int], None],
+        pause: Callable[[float], None] | None = None,
+    ) -> None:
         """Streams the file at a transfer URL into ``into`` with its length in bytes, read as it
         comes: the compute manager writes it into a job container's scratch volume (M24.15).
-        Tried again as a download is; ``into`` writes the whole file again each time."""
+        Tried again as a download is; ``into`` writes the whole file again each time. ``pause``
+        waits between tries as ``send``'s does."""
 
         def fetch() -> None:
             request = urllib.request.Request(url, method="GET", headers=self._headers(url))
@@ -200,14 +273,20 @@ class ApiClient:
                     raise ApiError(f"Transfer {url} came without its length (Content-Length).")
                 into(response, int(length))
 
-        self._transfer(url, fetch)
+        self._transfer(url, fetch, pause)
 
     def send(
-        self, url: str, source: Callable[[int], AbstractContextManager[tuple[BinaryIO, int]]]
+        self,
+        url: str,
+        source: Callable[[int], AbstractContextManager[tuple[BinaryIO, int]]],
+        pause: Callable[[float], None] | None = None,
     ) -> None:
         """Sends a file to a transfer URL from a stream: ``source(attempt)`` opens the stream and
         gives its length for each try, the first one counted 0 (M24.15: the manager sends a job's
-        output as Docker's archive hands it over, and reads it again for a second try)."""
+        output as Docker's archive hands it over, and reads it again from its start for a later
+        try, never resuming one half way). Exactly that many bytes are sent (``_Exact``).
+        ``pause`` waits between tries in place of ``time.sleep``: the manager's ends the wait
+        when the try's uploads go no further (M24.44)."""
         tries = iter(range(len(TRANSFER_RETRY_PAUSES) + 1))
 
         def send() -> None:
@@ -217,25 +296,39 @@ class ApiClient:
                     "Content-Type": "application/octet-stream",
                     "Content-Length": str(size),
                 }
-                request = urllib.request.Request(url, data=stream, method="PUT", headers=headers)
+                body = _Exact(stream, size)
+                request = urllib.request.Request(url, data=body, method="PUT", headers=headers)
                 with urllib.request.urlopen(request, timeout=self._timeout) as response:
                     response.read()
 
-        self._transfer(url, send)
+        self._transfer(url, send, pause)
 
-    def _transfer(self, url: str, attempt: Callable[[], None]) -> None:
-        """Runs ``attempt``, again after each pause of TRANSFER_RETRY_PAUSES while it fails in
-        a way a retry can fix."""
-        for pause in (*TRANSFER_RETRY_PAUSES, None):
+    def _transfer(
+        self, url: str, attempt: Callable[[], None], pause: Callable[[float], None] | None = None
+    ) -> None:
+        """Runs ``attempt``, again after each pause of TRANSFER_RETRY_PAUSES (or a longer
+        Retry-After) while it fails in a way a retry can fix; a refusal fails at once, with the
+        answer's words."""
+        wait = pause if pause is not None else time.sleep
+        for after in (*TRANSFER_RETRY_PAUSES, None):
             try:
                 attempt()
                 return
-            except (urllib.error.URLError, OSError) as error:
-                if pause is None or not _retryable(error):
-                    raise self._transfer_error(url, error) from None
+            except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
+                body = b""
                 if isinstance(error, urllib.error.HTTPError):
-                    error.read()
-                time.sleep(pause)
+                    try:
+                        body = error.read()
+                    except (OSError, http.client.HTTPException):
+                        body = b""
+                if after is None or not _retryable(error, body):
+                    raise self._transfer_error(url, error, body) from None
+                told = _retry_after(error)
+                seconds = after if told is None else max(after, told)
+                # The link is not logged: an upload link carries the signature that writes it.
+                what = error.code if isinstance(error, urllib.error.HTTPError) else repr(error)
+                log.info("A transfer failed (%s); trying again in %.0f s", what, seconds)
+                wait(seconds)
 
     def _post(self, path: str, body: BaseModel) -> tuple[int, Any]:
         data = body.model_dump_json(by_alias=True, exclude_unset=True).encode()
