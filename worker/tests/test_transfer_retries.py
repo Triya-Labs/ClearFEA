@@ -10,6 +10,7 @@ one or one twice, and a refusal (an expired, wrong or refused link) fails at onc
 import http.client
 import io
 import json
+import signal
 import threading
 import time
 import urllib.error
@@ -33,6 +34,17 @@ from clearfea_worker.manager.messages import JobOutcome
 from .fake_api import FakeApi
 from .test_manager import FakeDocker, outcomes, started
 from .test_manager_relay import MESH_RESULT, a_mesh_job, running
+
+
+@pytest.fixture(autouse=True)
+def pipes_ignored() -> Iterator[None]:
+    """A storage that drops a connection half way, or answers before it has read the whole body,
+    makes the client's next write meet a closed connection. Python ignores the signal that brings,
+    as the worker and the manager do, but a test process that loaded Gmsh earlier (another file's
+    tests, run in the same process) does not, and would end with it rather than try again."""
+    before = signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+    yield
+    signal.signal(signal.SIGPIPE, before)
 
 
 def _xml(code: str, message: str) -> bytes:
