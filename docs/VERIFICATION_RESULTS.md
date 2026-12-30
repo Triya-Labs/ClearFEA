@@ -9,7 +9,7 @@ How each case is built and where its reference values come from: [VERIFICATION.m
 
 ## Where these numbers come from
 
-- **Verification cases**: the [phase-end run](https://github.com/Triya-Labs/ClearFEA/actions/runs/51542169882) on `main` at commit 2bdae82 on 2026-12-24 (`make verify` in GitHub Actions, ADR-037). Full tier; 59 cases, 720 of 720 checks within tolerance. Software: clearfea 0.0.0+2bdae82, deckFormat 8, calculix 2.21, gmsh 4.15.2, occt 7.8.1.
+- **Verification cases**: the [phase-end run](https://github.com/Triya-Labs/ClearFEA/actions/runs/52117712604) on `main` at commit 0b04bf5, the release tag v0.11.0, on 2026-12-27 (`make verify` in GitHub Actions, ADR-037). Full tier; 59 cases, 720 of 720 checks within tolerance. Software: clearfea 0.11.0+0b04bf5, deckFormat 8, calculix 2.21, gmsh 4.15.2, occt 7.8.1.
 - **Acceptance cases**: the [Live checks run](https://github.com/shubhs650/ClearFEA/actions/runs/39434864276) on `main` at commit ec3dd18 on 2026-10-20, against the live site https://clearfea.triyalabs.com on its standard solver machine (4 vCPU, 16 GB; ADR-095, ADR-104). The phase-end run does not run them. Full tier; 2 cases, 34 of 34 checks within tolerance. Software: clearfea 0.0.0+ec3dd185675ab368bf069b7c475efb753e1ec628, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1.
 
 To produce the same tables: `VERIFY_TIER=full make verify` for the verification cases and `VERIFY_TIER=full CASES="A B" make verify` for the acceptance cases (verification/README.md).
@@ -80,7 +80,7 @@ To produce the same tables: `VERIFY_TIER=full make verify` for the verification 
 
 ### V-01 Thick cylinder, internal pressure
 
-Mesh 5 mm, 72088 elements, 114648 nodes; 38 s from upload to result. Reference values: [reference.md](../verification/cases/V-01-thick-cylinder/reference.md).
+Mesh 5 mm, 72088 elements, 114648 nodes; 53 s from upload to result. Reference values: [reference.md](../verification/cases/V-01-thick-cylinder/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -99,11 +99,11 @@ Mesh 5 mm, 72088 elements, 114648 nodes; 38 s from upload to result. Reference v
 | Reactions balance the applied load | applied -4.4448e-11, 1.0989e-11, 5.6066e-15 N | reactions -8.8339e-05, -6.4007e-06, 0.00058754 N | 0.0000 % of 7.5389e+05 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 7.9e-08 %, moment 1.2e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 22 s, counted True, listed [22] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 33 s, counted True, listed [33] |   |   | yes |
 
 ### V-02 Cantilever, end load
 
-Mesh 2.5 mm, 50985 elements, 78396 nodes; 29 s from upload to result. Reference values: [reference.md](../verification/cases/V-02-cantilever/reference.md).
+Mesh 2.5 mm, 50985 elements, 78396 nodes; 39 s from upload to result. Reference values: [reference.md](../verification/cases/V-02-cantilever/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -115,25 +115,25 @@ Mesh 2.5 mm, 50985 elements, 78396 nodes; 29 s from upload to result. Reference 
 | Reactions balance the applied load | applied 0, -2224.1, 0 N | reactions 0.00016064, 2224.1, 8.4493e-05 N | 0.0000 % of 2224.1 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 8.2e-06 %, moment 7.4e-07 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 15 s, counted True, listed [15] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 22 s, counted True, listed [22] |   |   | yes |
 
 ### V-03 Plate with central hole in tension
 
-Mesh 2.5 mm, 0.25 mm local, 14640 elements, 27842 nodes; 15 s from upload to result. Reference values: [reference.md](../verification/cases/V-03-plate-with-hole/reference.md).
+Mesh 2.5 mm, 0.25 mm local, 14640 elements, 27842 nodes; 21 s from upload to result. Reference values: [reference.md](../verification/cases/V-03-plate-with-hole/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
 | STEP length unit detected | mm | mm |   | equal | yes |
 | Peak stress at the side of the hole (Kt sigma, Kt = 3.025) | 302.5 MPa | 303.6 MPa (21 vertices) | +0.36 % | 1 % | yes |
 | Uniform stress at the pulled end (F / A) | 100 MPa | 99.995 MPa (203 vertices) | -0.01 % | 0.5 % | yes |
-| Reactions balance the applied load | applied 12500, 0, 0 N | reactions -12500, 1.2977e-06, 1.0662e-08 N | 0.0000 % of 12500 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 12500, 0, 0 N | reactions -12500, 1.2977e-06, 1.1567e-08 N | 0.0000 % of 12500 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 7e-07 %, moment 1.7e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 4 s, counted True, listed [4] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 6 s, counted True, listed [6] |   |   | yes |
 
 ### V-04 Remote force and moment on a stub
 
-Mesh 2 mm, 82356 elements, 121004 nodes; 44 s from upload to result. Reference values: [reference.md](../verification/cases/V-04-remote-load/reference.md).
+Mesh 2 mm, 82356 elements, 121004 nodes; 64 s from upload to result. Reference values: [reference.md](../verification/cases/V-04-remote-load/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -147,11 +147,11 @@ Mesh 2 mm, 82356 elements, 121004 nodes; 44 s from upload to result. Reference v
 | Reactions balance the applied load | applied 6000, 0, 0 N | reactions -6000, -5.4449e-05, 4.188e-05 N | 0.0000 % of 6000 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 3.8e-07 %, moment 4.6e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 27 s, counted True, listed [27] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 42 s, counted True, listed [42] |   |   | yes |
 
 ### V-05 Tank wall, hydrostatic pressure
 
-Mesh 5 mm, 38946 elements, 63582 nodes; 28 s from upload to result. Reference values: [reference.md](../verification/cases/V-05-tank-wall/reference.md).
+Mesh 5 mm, 38946 elements, 63582 nodes; 39 s from upload to result. Reference values: [reference.md](../verification/cases/V-05-tank-wall/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -160,14 +160,14 @@ Mesh 5 mm, 38946 elements, 63582 nodes; 28 s from upload to result. Reference va
 | Bending stress on the dry side at z = 100 mm | 661.95 kPa | 661.69 kPa (209 vertices) | -0.04 % | 0.5 % | yes |
 | Bending stress on the dry side at z = 200 mm | 196.13 kPa | 195.94 kPa (213 vertices) | -0.10 % | 0.5 % | yes |
 | Top of the wall moves away from the water | 0.094323 mm | 0.094322 mm (469 vertices) | -0.00 % | 0.5 % | yes |
-| Reactions balance the applied load | applied 0, 78.453, 0 N | reactions 6.76e-10, -78.453, -9.4618e-06 N | 0.0000 % of 78.453 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 0, 78.453, 0 N | reactions 7.84e-10, -78.453, -9.4618e-06 N | 0.0000 % of 78.453 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 1.2e-05 %, moment 1.5e-06 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 14 s, counted True, listed [14] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 22 s, counted True, listed [22] |   |   | yes |
 
 ### V-06 Thin rotating ring
 
-Mesh 1.25 mm, 19356 elements, 33207 nodes; 18 s from upload to result. Reference values: [reference.md](../verification/cases/V-06-rotating-ring/reference.md).
+Mesh 1.25 mm, 19356 elements, 33207 nodes; 24 s from upload to result. Reference values: [reference.md](../verification/cases/V-06-rotating-ring/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -178,14 +178,14 @@ Mesh 1.25 mm, 19356 elements, 33207 nodes; 18 s from upload to result. Reference
 | Radial growth inside (a σθ/E) | 0.035667 mm | 0.035666 mm (2573 vertices) | -0.00 % | 0.5 % | yes |
 | Hoop force across the cut x = 0 | -3.8882 kN | -3.8882 kN (support cut-x) | -0.00 % | 0.1 % | yes |
 | Hoop force across the cut y = 0 | -3.8882 kN | -3.8882 kN (support cut-y) | -0.00 % | 0.1 % | yes |
-| Reactions balance the applied load | applied 3888.2, 3888.2, 0 N | reactions -3888.2, -3888.2, 1.8391e-08 N | 0.0003 % of 6107.5 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 3888.2, 3888.2, 0 N | reactions -3888.2, -3888.2, 1.4827e-08 N | 0.0003 % of 6107.5 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 3.6e-07 %, moment 3.3e-07 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 6 s, counted True, listed [6] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 9 s, counted True, listed [9] |   |   | yes |
 
 ### V-07 Block on an elastic support
 
-Mesh 5 mm, 9440 elements, 14988 nodes; 14 s from upload to result. Reference values: [reference.md](../verification/cases/V-07-elastic-block/reference.md).
+Mesh 5 mm, 9440 elements, 14988 nodes; 18 s from upload to result. Reference values: [reference.md](../verification/cases/V-07-elastic-block/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -194,14 +194,14 @@ Mesh 5 mm, 9440 elements, 14988 nodes; 14 s from upload to result. Reference val
 | Top moves by F / (k A) + F H / (E A) | -2.242 mm | -2.242 mm (1209 vertices) | +0.00 % | 0.1 % | yes |
 | Uniform compression F / A | 1 MPa | 0.99999 MPa (521 vertices) | -0.00 % | 0.1 % | yes |
 | Foundation carries the force | 6 kN | 6 kN (support foundation) | -0.00 % | 0.1 % | yes |
-| Reactions balance the applied load | applied 0, 0, -6000 N | reactions 4.2341e-11, -5.7207e-12, 6000 N | 0.0000 % of 6000 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 0, 0, -6000 N | reactions 7.3265e-11, -1.8986e-11, 6000 N | 0.0000 % of 6000 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 1.5e-05 %, moment 6.9e-06 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 3 s, counted True, listed [3] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 4 s, counted True, listed [4] |   |   | yes |
 
 ### V-08 Bar with ends restrained, uniform temperature rise
 
-Mesh 2.5 mm, 13496 elements, 23121 nodes; 15 s from upload to result. Reference values: [reference.md](../verification/cases/V-08-heated-bar/reference.md).
+Mesh 2.5 mm, 13496 elements, 23121 nodes; 20 s from upload to result. Reference values: [reference.md](../verification/cases/V-08-heated-bar/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -222,14 +222,14 @@ Mesh 2.5 mm, 13496 elements, 23121 nodes; 15 s from upload to result. Reference 
 | Thermal strain through the thickness is alpha dT | 585 µε | 584.99 µε (3381 vertices) | -0.00 % | 0.1 % | yes |
 | Mechanical strain along the bar is −alpha dT | -585 µε | -584.99 µε (1841 vertices) | -0.00 % | 0.1 % | yes |
 | Mechanical strain across the width is nu alpha dT | 175.5 µε | 175.5 µε (1841 vertices) | -0.00 % | 0.1 % | yes |
-| Reactions balance the applied load | applied 0, 0, 0 N | reactions -3.638e-12, -2.9432e-10, 3.2013e-11 N | 0.0000 % of 46788 N | 0.1 % | yes |
-| The run's balance check closes | force and moment | force 6.3e-13 %, moment 1.8e-13 % | 0.0000 % | 0.1 % | yes |
+| Reactions balance the applied load | applied 0, 0, 0 N | reactions -1.0914e-11, 6.853e-11, -1.3505e-10 N | 0.0000 % of 46788 N | 0.1 % | yes |
+| The run's balance check closes | force and moment | force 3.2e-13 %, moment 2.7e-13 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 4 s, counted True, listed [4] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 6 s, counted True, listed [6] |   |   | yes |
 
 ### V-09 Symmetry model against full model (quarter tube)
 
-Mesh 5 mm, 6377 elements, 10803 nodes; 13 s from upload to result. Reference values: [reference.md](../verification/cases/V-09-symmetry-tube/reference.md).
+Mesh 5 mm, 6377 elements, 10803 nodes; 17 s from upload to result. Reference values: [reference.md](../verification/cases/V-09-symmetry-tube/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -245,11 +245,11 @@ Mesh 5 mm, 6377 elements, 10803 nodes; 13 s from upload to result. Reference val
 | Reactions balance the applied load | applied 14641, 54641, 8.8818e-16 N | reactions -14641, -54641, -1.4746e-07 N | 0.0000 % of 62825 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 4.2e-07 %, moment 2.6e-07 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 2 s, counted True, listed [2] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 3 s, counted True, listed [3] |   |   | yes |
 
 ### V-10 Column under self-weight
 
-Mesh 12.7 mm, 25896 elements, 41153 nodes; 20 s from upload to result. Reference values: [reference.md](../verification/cases/V-10-self-weight/reference.md).
+Mesh 12.7 mm, 25896 elements, 41153 nodes; 27 s from upload to result. Reference values: [reference.md](../verification/cases/V-10-self-weight/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -259,14 +259,14 @@ Mesh 12.7 mm, 25896 elements, 41153 nodes; 20 s from upload to result. Reference
 | Axial stress at mid-height (ρ g h/2) | 5.68 psi | 5.6782 psi (179 vertices) | -0.03 % | 0.5 % | yes |
 | Axial stress inside at quarter height (ρ g 3h/4) | -8.52 psi | -8.5179 psi (1075 nodes inside) | -0.02 % | 0.5 % | yes |
 | Top shortens by ρ g h²/(2E) | -7.8324e-06 in | -7.8324e-06 in (357 vertices) | +0.00 % | 0.5 % | yes |
-| Reactions balance the applied load | applied 0, 0, -808.51 N | reactions 4.7976e-12, -7.9536e-12, 808.51 N | 0.0000 % of 808.51 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 0, 0, -808.51 N | reactions 7.6308e-12, -2.3447e-12, 808.51 N | 0.0000 % of 808.51 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 9.8e-07 %, moment 4.6e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 8 s, counted True, listed [8] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 12 s, counted True, listed [12] |   |   | yes |
 
 ### V-11 Two bonded blocks against one block (cantilever)
 
-Mesh 2.5 mm, 1.75 mm local, 80356 elements, 121379 nodes; 47 s from upload to result. Reference values: [reference.md](../verification/cases/V-11-bonded-blocks/reference.md).
+Mesh 2.5 mm, 1.75 mm local, 80356 elements, 121379 nodes; 63 s from upload to result. Reference values: [reference.md](../verification/cases/V-11-bonded-blocks/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -278,11 +278,11 @@ Mesh 2.5 mm, 1.75 mm local, 80356 elements, 121379 nodes; 47 s from upload to re
 | Reactions balance the applied load | applied 0, -2224.1, 0 N | reactions -0.00030594, 2224.1, 1.4115e-05 N | 0.0000 % of 2224.1 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 1.4e-05 %, moment 1.4e-06 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 30 s, counted True, listed [30] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 42 s, counted True, listed [42] |   |   | yes |
 
 ### V-12 Bi-material bar in tension
 
-Mesh 2.5 mm, 1.5 mm local, 12527 elements, 21389 nodes; 16 s from upload to result. Reference values: [reference.md](../verification/cases/V-12-bimaterial-bar/reference.md).
+Mesh 2.5 mm, 1.5 mm local, 12527 elements, 21389 nodes; 23 s from upload to result. Reference values: [reference.md](../verification/cases/V-12-bimaterial-bar/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -296,14 +296,14 @@ Mesh 2.5 mm, 1.5 mm local, 12527 elements, 21389 nodes; 16 s from upload to resu
 | Body 1 side contracts (−ν1 σ / E1 · 10 mm) | -0.00075 mm | -0.00075 mm (929 vertices) | +0.00 % | 0.1 % | yes |
 | Body 2 side contracts alike (−ν2 σ / E2 · 10 mm) | -0.00075 mm | -0.00074998 mm (1391 vertices) | -0.00 % | 0.1 % | yes |
 | Start holds the end load | -5 kN | -5 kN (support start) | -0.00 % | 0.1 % | yes |
-| Reactions balance the applied load | applied 5000, 0, 0 N | reactions -5000, 9.9089e-08, -7.2559e-07 N | 0.0000 % of 5000 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 5000, 0, 0 N | reactions -5000, 9.904e-08, -7.2542e-07 N | 0.0000 % of 5000 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 1.2e-06 %, moment 7e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 4 s, counted True, listed [4] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 6 s, counted True, listed [6] |   |   | yes |
 
 ### V-13 Plane wall conduction
 
-Mesh 2.5 mm, 42818 elements, 63020 nodes; 17 s from upload to result. Reference values: [reference.md](../verification/cases/V-13-plane-wall/reference.md).
+Mesh 2.5 mm, 42818 elements, 63020 nodes; 23 s from upload to result. Reference values: [reference.md](../verification/cases/V-13-plane-wall/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -319,11 +319,11 @@ Mesh 2.5 mm, 42818 elements, 63020 nodes; 17 s from upload to result. Reference 
 | Heat out through the cold face, − q A | -1781.1 BTU/h | -1781.1 BTU/h (load cold) | -0.00 % | 0.01 % | yes |
 | The run's heat balance closes | heat in 521.99 W | heat out 521.99 W | 0.0000 % of 521.99 W | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 5 s, counted True, listed [5] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 6 s, counted True, listed [6] |   |   | yes |
 
 ### V-14 Cylinder wall conduction
 
-Mesh 2.5 mm, 10127 elements, 16345 nodes; 12 s from upload to result. Reference values: [reference.md](../verification/cases/V-14-cylinder-wall/reference.md).
+Mesh 2.5 mm, 10127 elements, 16345 nodes; 16 s from upload to result. Reference values: [reference.md](../verification/cases/V-14-cylinder-wall/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -336,11 +336,11 @@ Mesh 2.5 mm, 10127 elements, 16345 nodes; 12 s from upload to result. Reference 
 | Heat out through the outside | -951.74 BTU/h | -951.74 BTU/h (load outside) | +0.00 % | 0.2 % | yes |
 | The run's heat balance closes | heat in 278.93 W | heat out 278.93 W | 0.0000 % of 278.98 W | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 1 s, counted True, listed [1] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 2 s, counted True, listed [2] |   |   | yes |
 
 ### V-15 Wall with convection on both sides
 
-Mesh 2.5 mm, 42818 elements, 63020 nodes; 18 s from upload to result. Reference values: [reference.md](../verification/cases/V-15-convection-wall/reference.md).
+Mesh 2.5 mm, 42818 elements, 63020 nodes; 23 s from upload to result. Reference values: [reference.md](../verification/cases/V-15-convection-wall/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -353,11 +353,11 @@ Mesh 2.5 mm, 42818 elements, 63020 nodes; 18 s from upload to result. Reference 
 | Heat out to the room air, − q A | -56.016 BTU/h | -56.016 BTU/h (load cold) | +0.00 % | 0.01 % | yes |
 | The run's heat balance closes | heat in 16.417 W | heat out 16.417 W | 0.0001 % of 16.417 W | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 5 s, counted True, listed [5] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 7 s, counted True, listed [7] |   |   | yes |
 
 ### V-16 Heated plate radiating to ambient
 
-Mesh 2.5 mm, 19913 elements, 32662 nodes; 15 s from upload to result. Reference values: [reference.md](../verification/cases/V-16-radiating-plate/reference.md).
+Mesh 2.5 mm, 19913 elements, 32662 nodes; 20 s from upload to result. Reference values: [reference.md](../verification/cases/V-16-radiating-plate/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -370,11 +370,11 @@ Mesh 2.5 mm, 19913 elements, 32662 nodes; 15 s from upload to result. Reference 
 | Heat flux and generation bring in what the setup gives | 30.284 W | 30.284 W | 0.0000 % of 30.284 W | 0.1 % | yes |
 | The run's heat balance closes | heat in 30.284 W | heat out 30.284 W | 0.0000 % of 30.284 W | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 3 s, counted True, listed [3] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 5 s, counted True, listed [5] |   |   | yes |
 
 ### V-17 Slab with internal heat generation
 
-Mesh 2.5 mm, 42818 elements, 63020 nodes; 19 s from upload to result. Reference values: [reference.md](../verification/cases/V-17-heat-generation/reference.md).
+Mesh 2.5 mm, 42818 elements, 63020 nodes; 27 s from upload to result. Reference values: [reference.md](../verification/cases/V-17-heat-generation/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -389,11 +389,11 @@ Mesh 2.5 mm, 42818 elements, 63020 nodes; 19 s from upload to result. Reference 
 | Heat flux and generation bring in what the setup gives | 1440 W | 1440 W | 0.0000 % of 1440 W | 0.1 % | yes |
 | The run's heat balance closes | heat in 1440 W | heat out 1440 W | 0.0000 % of 1440 W | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 7 s, counted True, listed [7] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 10 s, counted True, listed [10] |   |   | yes |
 
 ### V-18 Thick cylinder thermal stress
 
-Mesh 2.5 mm, 10127 elements, 16345 nodes; 16 s from upload to result. Reference values: [reference.md](../verification/cases/V-18-thermal-stress-cylinder/reference.md).
+Mesh 2.5 mm, 10127 elements, 16345 nodes; 20 s from upload to result. Reference values: [reference.md](../verification/cases/V-18-thermal-stress-cylinder/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -412,11 +412,11 @@ Mesh 2.5 mm, 10127 elements, 16345 nodes; 16 s from upload to result. Reference 
 | Reactions balance the applied load | applied 0, 0, 0 N | reactions 0.00043572, 0.00021855, 0.0014414 N | 0.0000 % of 5.5833e+05 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 2.7e-07 %, moment 1.2e-07 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 5 s, counted True, listed [5] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 6 s, counted True, listed [6] |   |   | yes |
 
 ### V-19 Wall with temperature-dependent properties
 
-Mesh 2.5 mm, 5252 elements, 8618 nodes; 13 s from upload to result. Reference values: [reference.md](../verification/cases/V-19-temperature-dependent-wall/reference.md).
+Mesh 2.5 mm, 5252 elements, 8618 nodes; 17 s from upload to result. Reference values: [reference.md](../verification/cases/V-19-temperature-dependent-wall/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -438,11 +438,11 @@ Mesh 2.5 mm, 5252 elements, 8618 nodes; 13 s from upload to result. Reference va
 | Reactions balance the applied load | applied 0, 0, 0 N | reactions 4.266e-07, 0.0043845, 0.00032031 N | 0.0000 % of 1.6375e+06 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 2.7e-07 %, moment 7e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 3 s, counted True, listed [3] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 4 s, counted True, listed [4] |   |   | yes |
 
 ### V-20 Cantilever beam frequencies
 
-Mesh 3 mm, 19577 elements, 36937 nodes; 20 s from upload to result. Reference values: [reference.md](../verification/cases/V-20-cantilever-frequencies/reference.md).
+Mesh 3 mm, 19577 elements, 36937 nodes; 25 s from upload to result. Reference values: [reference.md](../verification/cases/V-20-cantilever-frequencies/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -457,11 +457,11 @@ Mesh 3 mm, 19577 elements, 36937 nodes; 20 s from upload to result. Reference va
 | Second bending mode in z, shape at mid-span | -0.71367 1 | -0.71356 1 (81 vertices) | -0.01 % | 0.3 % | yes |
 | Modes found | 5 | 5 |   | equal | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 8 s, counted True, listed [8] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 10 s, counted True, listed [10] |   |   | yes |
 
 ### V-21 Fixed-fixed beam frequencies
 
-Mesh 3 mm, 19577 elements, 36937 nodes; 19 s from upload to result. Reference values: [reference.md](../verification/cases/V-21-clamped-beam-frequencies/reference.md).
+Mesh 3 mm, 19577 elements, 36937 nodes; 24 s from upload to result. Reference values: [reference.md](../verification/cases/V-21-clamped-beam-frequencies/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -471,11 +471,11 @@ Mesh 3 mm, 19577 elements, 36937 nodes; 19 s from upload to result. Reference va
 | Second bending mode in z, βL = 7.8532 | 178.78 Hz | 178.86 Hz (mode 3) | +0.0440 % | 0.3 % | yes |
 | Modes found | 3 | 3 |   | equal | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 7 s, counted True, listed [7] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 8 s, counted True, listed [8] |   |   | yes |
 
 ### V-22 Unrestrained body
 
-Mesh 2 mm, 66677 elements, 113748 nodes; 63 s from upload to result. Reference values: [reference.md](../verification/cases/V-22-free-body-modes/reference.md).
+Mesh 2 mm, 66677 elements, 113748 nodes; 74 s from upload to result. Reference values: [reference.md](../verification/cases/V-22-free-body-modes/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -490,11 +490,11 @@ Mesh 2 mm, 66677 elements, 113748 nodes; 63 s from upload to result. Reference v
 | Second elastic mode, free-free bending in y, βL = 4.7300 | 0.12971 kHz | 0.12953 kHz (mode 8) | -0.1435 % | 0.3 % | yes |
 | Modes found | 8 | 8 |   | equal | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 48 s, counted True, listed [48] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 55 s, counted True, listed [55] |   |   | yes |
 
 ### V-23 NAFEMS LE10, thick plate under pressure
 
-Mesh 100 mm, 40 mm local, 41631 elements, 63848 nodes; 26 s from upload to result. Reference values: [reference.md](../verification/cases/V-23-thick-plate/reference.md).
+Mesh 100 mm, 40 mm local, 41631 elements, 63848 nodes; 34 s from upload to result. Reference values: [reference.md](../verification/cases/V-23-thick-plate/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -504,11 +504,11 @@ Mesh 100 mm, 40 mm local, 41631 elements, 63848 nodes; 26 s from upload to resul
 | Reactions balance the applied load | applied 0, 0, -5.4484e+06 N | reactions 0.0049917, 0.066714, 5.4487e+06 N | 0.0048 % of 5.4484e+06 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 1.1e-06 %, moment 2.3e-07 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 12 s, counted True, listed [12] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 18 s, counted True, listed [18] |   |   | yes |
 
 ### V-24 Bar stretched by a prescribed displacement
 
-Mesh 2 mm, 10682 elements, 17747 nodes; 14 s from upload to result. Reference values: [reference.md](../verification/cases/V-24-stretched-bar/reference.md).
+Mesh 2 mm, 10682 elements, 17747 nodes; 18 s from upload to result. Reference values: [reference.md](../verification/cases/V-24-stretched-bar/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -525,14 +525,14 @@ Mesh 2 mm, 10682 elements, 17747 nodes; 14 s from upload to result. Reference va
 | Axial strain along the side (δ / L) | 500 µε | 500 µε (1741 vertices) | -0.00 % | 0.1 % | yes |
 | Lateral strain along the side (−ν ε) | -0.000145 in/in | -0.000145 in/in (1741 vertices) | -0.00 % | 0.1 % | yes |
 | Safety factor against yield along the side (Sy / σvm) | 2.4828 1 | 2.4828 1 (1741 vertices) | -0.00 % | 0.1 % | yes |
-| Reactions balance the applied load | applied 0, 0, 0 N | reactions 0.00016, -1.6514e-11, 1.6199e-10 N | 0.0000 % of 32250 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 0, 0, 0 N | reactions 0.00016, -5.334e-12, 2.0003e-10 N | 0.0000 % of 32250 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 5e-07 %, moment 3.9e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 3 s, counted True, listed [3] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 4 s, counted True, listed [4] |   |   | yes |
 
 ### V-25 Tube in an elastic sleeve (curved elastic support)
 
-Mesh 5 mm, 6377 elements, 10803 nodes; 13 s from upload to result. Reference values: [reference.md](../verification/cases/V-25-tube-in-elastic-sleeve/reference.md).
+Mesh 5 mm, 6377 elements, 10803 nodes; 17 s from upload to result. Reference values: [reference.md](../verification/cases/V-25-tube-in-elastic-sleeve/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -548,11 +548,11 @@ Mesh 5 mm, 6377 elements, 10803 nodes; 13 s from upload to result. Reference val
 | Reactions balance the applied load | applied 14641, 54641, 8.8818e-16 N | reactions -14641, -54641, -1.0214e-07 N | 0.0000 % of 62825 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 3.1e-07 %, moment 2e-07 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 2 s, counted True, listed [2] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 3 s, counted True, listed [3] |   |   | yes |
 
 ### V-26 Bar in tension with first-order elements
 
-Mesh 2 mm, first order, 12839 elements, 3408 nodes; 12 s from upload to result. Reference values: [reference.md](../verification/cases/V-26-first-order-bar/reference.md).
+Mesh 2 mm, first order, 12839 elements, 3408 nodes; 15 s from upload to result. Reference values: [reference.md](../verification/cases/V-26-first-order-bar/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -562,14 +562,14 @@ Mesh 2 mm, first order, 12839 elements, 3408 nodes; 12 s from upload to result. 
 | Side contracts in y (−ν ε y) | -0.002129 mm | -0.002129 mm (710 vertices) | +0.00 % | 0.1 % | yes |
 | Side contracts in z (−ν ε z) | -0.002129 mm | -0.002129 mm (709 vertices) | +0.00 % | 0.1 % | yes |
 | The start holds the pull | -1000 lbf | -1000 lbf (support start) | +0.00 % | 0.1 % | yes |
-| Reactions balance the applied load | applied 4448.2, 0, 0 N | reactions -4448.2, -2.2735e-11, -8.2568e-12 N | 0.0000 % of 4448.2 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 4448.2, 0, 0 N | reactions -4448.2, -1.5023e-10, -2.4684e-12 N | 0.0000 % of 4448.2 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 2.4e-06 %, moment 1.3e-07 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 1 s, counted True, listed [1] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 2 s, counted True, listed [2] |   |   | yes |
 
 ### V-27 Two-layer tube wall conduction
 
-Mesh 2.5 mm, 1 mm local, 86151 elements, 129384 nodes; 38 s from upload to result. Reference values: [reference.md](../verification/cases/V-27-two-layer-tube/reference.md).
+Mesh 2.5 mm, 1 mm local, 86151 elements, 129384 nodes; 54 s from upload to result. Reference values: [reference.md](../verification/cases/V-27-two-layer-tube/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -584,11 +584,11 @@ Mesh 2.5 mm, 1 mm local, 86151 elements, 129384 nodes; 38 s from upload to resul
 | Heat out through the outside, all of it across the bond | -967.61 BTU/h | -967.59 BTU/h (load outside) | -0.00 % | 0.2 % | yes |
 | The run's heat balance closes | heat in 283.57 W | heat out 283.57 W | 0.0000 % of 283.61 W | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 20 s, counted True, listed [20] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 32 s, counted True, listed [32] |   |   | yes |
 
 ### V-28 Tilted bar, axial force in a local coordinate system
 
-Mesh 2 mm, 12810 elements, 22107 nodes; 15 s from upload to result. Reference values: [reference.md](../verification/cases/V-28-tilted-bar-force/reference.md).
+Mesh 2 mm, 12810 elements, 22107 nodes; 19 s from upload to result. Reference values: [reference.md](../verification/cases/V-28-tilted-bar-force/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -610,11 +610,11 @@ Mesh 2 mm, 12810 elements, 22107 nodes; 15 s from upload to result. Reference va
 | Reactions balance the applied load | applied 3852.3, 2015.7, 939.95 N | reactions -3852.3, -2015.7, -939.95 N | 0.0000 % of 4448.2 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 2.7e-07 %, moment 6e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 4 s, counted True, listed [4] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 5 s, counted True, listed [5] |   |   | yes |
 
 ### V-29 Tilted bar, prescribed displacement and self-weight in a local coordinate system
 
-Mesh 2 mm, 12810 elements, 22107 nodes; 15 s from upload to result. Reference values: [reference.md](../verification/cases/V-29-tilted-bar-weight/reference.md).
+Mesh 2 mm, 12810 elements, 22107 nodes; 21 s from upload to result. Reference values: [reference.md](../verification/cases/V-29-tilted-bar-weight/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -631,11 +631,11 @@ Mesh 2 mm, 12810 elements, 22107 nodes; 15 s from upload to result. Reference va
 | Reactions balance the applied load | applied 1333.4, 697.7, 325.34 N | reactions -1333.4, -697.7, -325.34 N | 0.0000 % of 1539.6 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 2.3e-06 %, moment 6.4e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 4 s, counted True, listed [4] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 7 s, counted True, listed [7] |   |   | yes |
 
 ### V-30 Tilted thick cylinder, results in cylindrical components
 
-Mesh 5 mm, 72111 elements, 114729 nodes; 37 s from upload to result. Reference values: [reference.md](../verification/cases/V-30-tilted-thick-cylinder/reference.md).
+Mesh 5 mm, 72111 elements, 114729 nodes; 51 s from upload to result. Reference values: [reference.md](../verification/cases/V-30-tilted-thick-cylinder/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -649,11 +649,11 @@ Mesh 5 mm, 72111 elements, 114729 nodes; 37 s from upload to result. Reference v
 | Reactions balance the applied load | applied 8.6082e-11, 0.0002389, -0.00043037 N | reactions -0.00019513, -0.00019271, -0.00080138 N | 0.0000 % of 7.5389e+05 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 1.1e-07 %, moment 2.4e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 21 s, counted True, listed [21] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 32 s, counted True, listed [32] |   |   | yes |
 
 ### V-31 Bar in tension, two bonded halves
 
-Mesh 2.5 mm, 1.75 mm local, 20125 elements, 35350 nodes; 21 s from upload to result. Reference values: [reference.md](../verification/cases/V-31-bonded-bar/reference.md).
+Mesh 2.5 mm, 1.75 mm local, 20125 elements, 35350 nodes; 30 s from upload to result. Reference values: [reference.md](../verification/cases/V-31-bonded-bar/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -665,14 +665,14 @@ Mesh 2.5 mm, 1.75 mm local, 20125 elements, 35350 nodes; 21 s from upload to res
 | Side of the second half contracts (−ν ε y) | -0.0015 mm | -0.0015 mm (675 vertices) | +0.00 % | 1 % | yes |
 | End stretched by σ L / E | 0.025 mm | 0.025001 mm (745 vertices) | +0.00 % | 0.5 % | yes |
 | The start carries the pull through the bond | -20 kN | -20 kN (support symmetry) | -0.00 % | 0.1 % | yes |
-| Reactions balance the applied load | applied 20000, 0, 0 N | reactions -20000, -1.8251e-06, 5.1405e-07 N | 0.0000 % of 20000 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 20000, 0, 0 N | reactions -20000, -1.8247e-06, 5.1389e-07 N | 0.0000 % of 20000 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 1.1e-05 %, moment 1.9e-06 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 8 s, counted True, listed [8] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 12 s, counted True, listed [12] |   |   | yes |
 
 ### V-32 Thick cylinder under pressure, two bonded halves
 
-Mesh 4 mm, 2.5 mm local, 30212 elements, 52606 nodes; 30 s from upload to result. Reference values: [reference.md](../verification/cases/V-32-bonded-tube/reference.md).
+Mesh 4 mm, 2.5 mm local, 30212 elements, 52606 nodes; 44 s from upload to result. Reference values: [reference.md](../verification/cases/V-32-bonded-tube/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -691,11 +691,11 @@ Mesh 4 mm, 2.5 mm local, 30212 elements, 52606 nodes; 30 s from upload to result
 | Reactions balance the applied load | applied 3e+05, 3e+05, 1.3323e-15 N | reactions -3e+05, -3e+05, 0.0011576 N | 0.0000 % of 4.7122e+05 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 4.6e-07 %, moment 1.1e-07 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 15 s, counted True, listed [15] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 24 s, counted True, listed [24] |   |   | yes |
 
 ### V-33 Thick cylinder, internal pressure, swept hexahedra
 
-Mesh 5 mm, 18000 elements, 86550 nodes; 33 s from upload to result. Reference values: [reference.md](../verification/cases/V-33-swept-thick-cylinder/reference.md).
+Mesh 5 mm, 18000 elements, 86550 nodes; 44 s from upload to result. Reference values: [reference.md](../verification/cases/V-33-swept-thick-cylinder/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -709,14 +709,14 @@ Mesh 5 mm, 18000 elements, 86550 nodes; 33 s from upload to result. Reference va
 | Hoop stress at the outside is σ1 | 16 MPa | 15.977 MPa (1050 vertices) | -0.14 % | 1 % | yes |
 | Shear stress τxy at 45 degrees on the bore | -18 MPa | -17.876 MPa (86 vertices) | -0.69 % | 1 % | yes |
 | Shear strain εxy at 45 degrees on the bore (tensor, γxy / 2) | -117 µε | -116.19 µε (86 vertices) | -0.69 % | 1 % | yes |
-| Reactions balance the applied load | applied 3.6209e-11, 7.7804e-12, 0 N | reactions -0.0002294, 1.3231e-10, -0.009075 N | 0.0000 % of 7.5388e+05 N | 0.1 % | yes |
-| The run's balance check closes | force and moment | force 7.2e-07 %, moment 1.7e-15 % | 0.0000 % | 0.1 % | yes |
+| Reactions balance the applied load | applied 3.6209e-11, 7.7804e-12, 0 N | reactions -0.0002294, 6.41e-11, -0.009075 N | 0.0000 % of 7.5388e+05 N | 0.1 % | yes |
+| The run's balance check closes | force and moment | force 7.2e-07 %, moment 1.4e-15 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 18 s, counted True, listed [18] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 26 s, counted True, listed [26] |   |   | yes |
 
 ### V-34 Cantilever in bending, swept hexahedra
 
-Mesh 3 mm, 4005 elements, 23024 nodes; 15 s from upload to result. Reference values: [reference.md](../verification/cases/V-34-swept-cantilever/reference.md).
+Mesh 3 mm, 4005 elements, 23024 nodes; 20 s from upload to result. Reference values: [reference.md](../verification/cases/V-34-swept-cantilever/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -726,14 +726,14 @@ Mesh 3 mm, 4005 elements, 23024 nodes; 15 s from upload to result. Reference val
 | Bending stress on top at mid-length, P (L − x) c / I | 2.3438 MPa | 2.3437 MPa (232 vertices) | -0.00 % | 2 % | yes |
 | Bending stress underneath at mid-length | -339.93 psi | -339.92 psi (232 vertices) | -0.00 % | 2 % | yes |
 | Root carries the end load | 1 N | 1 N (support root) | +0.00 % | 0.1 % | yes |
-| Reactions balance the applied load | applied 0, 0, -1 N | reactions -2.5379e-09, 1.3602e-08, 1 N | 0.0004 % of 1 N | 0.1 % | yes |
-| The run's balance check closes | force and moment | force 0.00023 %, moment 4.2e-06 % | 0.0002 % | 0.1 % | yes |
+| Reactions balance the applied load | applied 0, 0, -1 N | reactions -2.03e-09, 1.5502e-08, 1 N | 0.0004 % of 1 N | 0.1 % | yes |
+| The run's balance check closes | force and moment | force 0.00023 %, moment 3.3e-06 % | 0.0002 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 4 s, counted True, listed [4] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 6 s, counted True, listed [6] |   |   | yes |
 
 ### V-35 Cantilever beam frequencies, swept hexahedra
 
-Mesh 3 mm, 4005 elements, 23024 nodes; 18 s from upload to result. Reference values: [reference.md](../verification/cases/V-35-swept-cantilever-frequencies/reference.md).
+Mesh 3 mm, 4005 elements, 23024 nodes; 23 s from upload to result. Reference values: [reference.md](../verification/cases/V-35-swept-cantilever-frequencies/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -749,11 +749,11 @@ Mesh 3 mm, 4005 elements, 23024 nodes; 18 s from upload to result. Reference val
 | Second bending mode in z, shape at mid-span | -0.71367 1 | -0.71365 1 (40 vertices) | -0.00 % | 0.3 % | yes |
 | Modes found | 5 | 5 |   | equal | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 7 s, counted True, listed [7] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 8 s, counted True, listed [8] |   |   | yes |
 
 ### V-36 Patch test on swept hexahedra
 
-Mesh 5 mm, 1020 elements, 5006 nodes; 13 s from upload to result. Reference values: [reference.md](../verification/cases/V-36-hex-patch-test/reference.md).
+Mesh 5 mm, 1020 elements, 5006 nodes; 17 s from upload to result. Reference values: [reference.md](../verification/cases/V-36-hex-patch-test/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -768,14 +768,14 @@ Mesh 5 mm, 1020 elements, 5006 nodes; 13 s from upload to result. Reference valu
 | Corner edge at (50, 25) moves in by ν σ x / E | -0.00075 mm | -0.00075 mm (25 vertices) | +0.00 % | 0.01 % | yes |
 | Corner edge at (20, 45) moves in by ν σ y / E | -0.000675 mm | -0.000675 mm (25 vertices) | +0.00 % | 0.01 % | yes |
 | Bottom carries the pull | -16.75 kN | -16.75 kN (support planes) | +0.00 % | 0.01 % | yes |
-| Reactions balance the applied load | applied 0, 0, 16750 N | reactions 2.4517e-12, -2.505e-11, -16750 N | 0.0000 % of 16750 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 0, 0, 16750 N | reactions -2.7651e-11, -5.7655e-12, -16750 N | 0.0000 % of 16750 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 6.7e-07 %, moment 4.4e-07 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 1 s, counted True, listed [1] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 2 s, counted True, listed [2] |   |   | yes |
 
 ### V-37 Plane wall conduction, swept hexahedra
 
-Mesh 2.5 mm, 9216 elements, 41025 nodes; 16 s from upload to result. Reference values: [reference.md](../verification/cases/V-37-swept-plane-wall/reference.md).
+Mesh 2.5 mm, 9216 elements, 41025 nodes; 20 s from upload to result. Reference values: [reference.md](../verification/cases/V-37-swept-plane-wall/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -792,11 +792,11 @@ Mesh 2.5 mm, 9216 elements, 41025 nodes; 16 s from upload to result. Reference v
 | Heat out through the cold face, − q A | -1781.1 BTU/h | -1781.1 BTU/h (load cold) | -0.00 % | 0.01 % | yes |
 | The run's heat balance closes | heat in 521.99 W | heat out 521.99 W | 0.0000 % of 869.98 W | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 3 s, counted True, listed [3] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 4 s, counted True, listed [4] |   |   | yes |
 
 ### V-38 Hollow cylinder with convection, swept hexahedra
 
-Mesh 2.5 mm, 7296 elements, 33549 nodes; 14 s from upload to result. Reference values: [reference.md](../verification/cases/V-38-swept-hollow-cylinder/reference.md).
+Mesh 2.5 mm, 7296 elements, 33549 nodes; 19 s from upload to result. Reference values: [reference.md](../verification/cases/V-38-swept-hollow-cylinder/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -815,7 +815,7 @@ Mesh 2.5 mm, 7296 elements, 33549 nodes; 14 s from upload to result. Reference v
 
 ### V-39 Cantilever of two bodies sharing a face, end load
 
-Mesh 2.5 mm, 51642 elements, 79251 nodes; 37 s from upload to result. Reference values: [reference.md](../verification/cases/V-39-shared-face-cantilever/reference.md).
+Mesh 2.5 mm, 51642 elements, 79251 nodes; 49 s from upload to result. Reference values: [reference.md](../verification/cases/V-39-shared-face-cantilever/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -829,40 +829,40 @@ Mesh 2.5 mm, 51642 elements, 79251 nodes; 37 s from upload to result. Reference 
 | Bending stress on top of the first body at x = 4 in | 16500 psi | 16506 psi (262 vertices) | +0.04 % | 0.5 % | yes |
 | Bending stress on top of the second body at x = 6 in | 10500 psi | 10498 psi (258 vertices) | -0.02 % | 0.5 % | yes |
 | Clamp carries the end load | 500 lbf | 500 lbf (support fixed-1) | +0.00 % | 0.1 % | yes |
-| Reactions balance the applied load | applied 0, -2224.1, 0 N | reactions 7.747e-05, 2224.1, 6.0828e-05 N | 0.0000 % of 2224.1 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 0, -2224.1, 0 N | reactions 7.747e-05, 2224.1, 6.0838e-05 N | 0.0000 % of 2224.1 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 5.7e-06 %, moment 1.1e-06 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 15 s, counted True, listed [15] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 22 s, counted True, listed [22] |   |   | yes |
 
 ### V-40 NAFEMS LE1, elliptic membrane
 
-Mesh 50 mm, 10 mm local, 80214 elements, 141610 nodes; 40 s from upload to result. Reference values: [reference.md](../verification/cases/V-40-elliptic-membrane/reference.md).
+Mesh 50 mm, 10 mm local, 80214 elements, 141610 nodes; 53 s from upload to result. Reference values: [reference.md](../verification/cases/V-40-elliptic-membrane/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
 | STEP length unit detected | mm | mm |   | equal | yes |
 | Hoop stress σyy at point D (NAFEMS target 92.7 MPa) | 92.7 MPa | 92.676 MPa (11 vertices) | -0.03 % | 0.5 % | yes |
-| Reactions balance the applied load | applied 1.375e+06, 1.625e+06, 0 N | reactions -1.375e+06, -1.625e+06, 8.3061e-06 N | 0.0000 % of 2.3603e+06 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 1.375e+06, 1.625e+06, 0 N | reactions -1.375e+06, -1.625e+06, 8.4214e-06 N | 0.0000 % of 2.3603e+06 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 6.9e-07 %, moment 5.2e-07 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 22 s, counted True, listed [22] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 32 s, counted True, listed [32] |   |   | yes |
 
 ### V-41 NAFEMS T1, membrane with a hot spot
 
-Mesh 0.5 mm, 135046 elements, 195403 nodes; 113 s from upload to result. Reference values: [reference.md](../verification/cases/V-41-membrane-hot-spot/reference.md).
+Mesh 0.5 mm, 135046 elements, 195403 nodes; 172 s from upload to result. Reference values: [reference.md](../verification/cases/V-41-membrane-hot-spot/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
 | STEP length unit detected | mm | mm |   | equal | yes |
 | Hoop stress σyy at point D, just outside the hot spot (NAFEMS target 50 MPa) | 50.446 MPa | 50.287 MPa (41 vertices) | -0.32 % | 1 % | yes |
-| Reactions balance the applied load | applied 0, 0, 0 N | reactions 3.2063e-07, 7.2887e-08, 3.3381e-08 N | 0.0000 % of 391.08 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 0, 0, 0 N | reactions 3.2063e-07, 7.2887e-08, 3.3382e-08 N | 0.0000 % of 391.08 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 8.5e-08 %, moment 4.4e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 92 s, counted True, listed [92] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 147 s, counted True, listed [147] |   |   | yes |
 
 ### V-42 NAFEMS T4, plate cooled by convection
 
-Mesh 25 mm, 18716 elements, 30788 nodes; 14 s from upload to result. Reference values: [reference.md](../verification/cases/V-42-convection-plate/reference.md).
+Mesh 25 mm, 18716 elements, 30788 nodes; 18 s from upload to result. Reference values: [reference.md](../verification/cases/V-42-convection-plate/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -870,11 +870,11 @@ Mesh 25 mm, 18716 elements, 30788 nodes; 14 s from upload to result. Reference v
 | Temperature at point E, (0.6, 0.2) m (NAFEMS target 18.3 °C) | 18.254 °C | 18.255 °C (9 vertices) | +0.00 % | 0.01 % | yes |
 | The run's heat balance closes | heat in 1030 W | heat out 1030 W | 0.0000 % of 1030.5 W | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 2 s, counted True, listed [2] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 3 s, counted True, listed [3] |   |   | yes |
 
 ### V-43 NAFEMS FV52, thick square plate bending modes
 
-Mesh 0.25 m, 18374 elements, 32615 nodes; 21 s from upload to result. Reference values: [reference.md](../verification/cases/V-43-thick-plate-frequencies/reference.md).
+Mesh 0.25 m, 18374 elements, 32615 nodes; 28 s from upload to result. Reference values: [reference.md](../verification/cases/V-43-thick-plate-frequencies/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -885,11 +885,11 @@ Mesh 0.25 m, 18374 elements, 32615 nodes; 21 s from upload to result. Reference 
 | Mode 4, benchmark's mode 7 (NAFEMS 167.89 Hz) | 167.89 Hz | 168.84 Hz (mode 4) | +0.5673 % | 1 % | yes |
 | Modes found | 6 | 6 |   | equal | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 10 s, counted True, listed [10] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 12 s, counted True, listed [12] |   |   | yes |
 
 ### V-44 NAFEMS FV52, thick square plate in-plane modes
 
-Mesh 0.25 m, 18374 elements, 32615 nodes; 27 s from upload to result. Reference values: [reference.md](../verification/cases/V-44-thick-plate-in-plane/reference.md).
+Mesh 0.25 m, 18374 elements, 32615 nodes; 31 s from upload to result. Reference values: [reference.md](../verification/cases/V-44-thick-plate-in-plane/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -902,11 +902,11 @@ Mesh 0.25 m, 18374 elements, 32615 nodes; 27 s from upload to result. Reference 
 | Mode 6, benchmark's mode 10 (NAFEMS 206.19 Hz) | 206.19 Hz | 206.14 Hz (mode 6) | -0.0238 % | 1 % | yes |
 | Modes found | 8 | 8 |   | equal | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 14 s, counted True, listed [14] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 17 s, counted True, listed [17] |   |   | yes |
 
 ### V-45 NAFEMS LE11, cylinder, taper and sphere under a temperature field
 
-Mesh 50 mm, 42755 elements, 64887 nodes; 27 s from upload to result. Reference values: [reference.md](../verification/cases/V-45-cylinder-taper-sphere/reference.md).
+Mesh 50 mm, 42755 elements, 64887 nodes; 38 s from upload to result. Reference values: [reference.md](../verification/cases/V-45-cylinder-taper-sphere/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -914,14 +914,14 @@ Mesh 50 mm, 42755 elements, 64887 nodes; 27 s from upload to result. Reference v
 | Axial stress σzz at point A, the inner corner of the bottom (NAFEMS target -105 MPa) | -105 MPa | -104.49 MPa (1 vertices) | -0.48 % | 1 % | yes |
 | Temperature at point A, r + z = 1 °C | 1 °C | 0.99999 °C (1 vertices) | -0.00 % | 0.001 % | yes |
 | Temperature at the top's inner corner, r + z = 2.4971 °C | 2.4971 °C | 2.497 °C (1 vertices) | -0.00 % | 0.001 % | yes |
-| Reactions balance the applied load | applied 0, 0, 0 N | reactions -0.011704, -0.10885, -0.11285 N | 0.0000 % of 1.2534e+08 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 0, 0, 0 N | reactions -0.011704, -0.10884, -0.11285 N | 0.0000 % of 1.2534e+08 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 1.3e-07 %, moment 4.4e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 14 s, counted True, listed [14] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 21 s, counted True, listed [21] |   |   | yes |
 
 ### V-46 Stepped shaft in torsion, stacked sweep
 
-Mesh 3 mm, 19613 elements, 84484 nodes; 41 s from upload to result. Reference values: [reference.md](../verification/cases/V-46-stacked-stepped-shaft/reference.md).
+Mesh 3 mm, 19613 elements, 84484 nodes; 55 s from upload to result. Reference values: [reference.md](../verification/cases/V-46-stacked-stepped-shaft/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -932,14 +932,14 @@ Mesh 3 mm, 19613 elements, 84484 nodes; 41 s from upload to result. Reference va
 | Shear stress τθz at the surface of the wide length | 7.9577 MPa | 7.9636 MPa (2200 vertices) | +0.07 % | 1 % | yes |
 | von Mises stress at the surface of the narrow length (√3 τ) | 63.811 MPa | 63.864 MPa (1760 vertices) | +0.08 % | 1 % | yes |
 | Hoop displacement uθ of the wide length's surface, 40 to 60 mm from the held end | 0.0051725 mm | 0.0051725 mm (836 vertices) | +0.00 % | 0.5 % | yes |
-| Reactions balance the applied load | applied 0, 0, 0 N | reactions 4.8462e-10, 5.1905e-11, -4.1489e-10 N | 0.0000 % of 18430 N | 0.1 % | yes |
-| The run's balance check closes | force and moment | force 3.5e-12 %, moment 3e-08 % | 0.0000 % | 0.1 % | yes |
+| Reactions balance the applied load | applied 0, 0, 0 N | reactions 8.4442e-11, 5.884e-11, 2.403e-11 N | 0.0000 % of 18430 N | 0.1 % | yes |
+| The run's balance check closes | force and moment | force 5.8e-13 %, moment 3e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 26 s, counted True, listed [26] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 37 s, counted True, listed [37] |   |   | yes |
 
 ### V-47 Thick cylinder, internal pressure, revolved sweep
 
-Mesh 5 mm, 24525 elements, 117375 nodes; 43 s from upload to result. Reference values: [reference.md](../verification/cases/V-47-revolved-thick-cylinder/reference.md).
+Mesh 5 mm, 24525 elements, 117375 nodes; 59 s from upload to result. Reference values: [reference.md](../verification/cases/V-47-revolved-thick-cylinder/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -953,14 +953,14 @@ Mesh 5 mm, 24525 elements, 117375 nodes; 43 s from upload to result. Reference v
 | Hoop stress at the outside is σ1 | 16 MPa | 15.978 MPa (900 vertices) | -0.14 % | 1 % | yes |
 | Shear stress τxy at 45 degrees on the bore | -18 MPa | -17.875 MPa (86 vertices) | -0.69 % | 1 % | yes |
 | Shear strain εxy at 45 degrees on the bore (tensor, γxy / 2) | -117 µε | -116.19 µε (86 vertices) | -0.69 % | 1 % | yes |
-| Reactions balance the applied load | applied -1.2836e-09, 2.4846e-10, -4.4409e-15 N | reactions -4.42e-05, 9.8499e-13, 0.003525 N | 0.0000 % of 1.0052e+06 N | 0.1 % | yes |
-| The run's balance check closes | force and moment | force 2.1e-07 %, moment 2.4e-14 % | 0.0000 % | 0.1 % | yes |
+| Reactions balance the applied load | applied -1.2836e-09, 2.4846e-10, -4.4409e-15 N | reactions -4.42e-05, 9.2321e-10, 0.00356 N | 0.0000 % of 1.0052e+06 N | 0.1 % | yes |
+| The run's balance check closes | force and moment | force 2.1e-07 %, moment 1.6e-10 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 26 s, counted True, listed [26] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 38 s, counted True, listed [38] |   |   | yes |
 
 ### V-48 Cylindrical support on a pressurised ring
 
-Mesh 5 mm, 12664 elements, 21015 nodes; 15 s from upload to result. Reference values: [reference.md](../verification/cases/V-48-cylindrical-support-ring/reference.md).
+Mesh 5 mm, 12664 elements, 21015 nodes; 21 s from upload to result. Reference values: [reference.md](../verification/cases/V-48-cylindrical-support-ring/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -976,11 +976,11 @@ Mesh 5 mm, 12664 elements, 21015 nodes; 15 s from upload to result. Reference va
 | Reactions balance the applied load | applied -40000, 62791, 29280 N | reactions 40000, -62791, -29280 N | 0.0000 % of 1.2565e+05 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 2.6e-07 %, moment 1.3e-07 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 5 s, counted True, listed [5] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 7 s, counted True, listed [7] |   |   | yes |
 
 ### V-49 Tank wall, pressure by formula
 
-Mesh 5 mm, 38946 elements, 63582 nodes; 178 s from upload to result. Reference values: [reference.md](../verification/cases/V-49-wall-by-formula/reference.md).
+Mesh 5 mm, 38946 elements, 63582 nodes; 259 s from upload to result. Reference values: [reference.md](../verification/cases/V-49-wall-by-formula/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -989,14 +989,14 @@ Mesh 5 mm, 38946 elements, 63582 nodes; 178 s from upload to result. Reference v
 | Bending stress on the dry side at z = 100 mm | 661.95 kPa | 661.69 kPa (209 vertices) | -0.04 % | 0.5 % | yes |
 | Bending stress on the dry side at z = 200 mm | 196.13 kPa | 195.94 kPa (213 vertices) | -0.10 % | 0.5 % | yes |
 | Top of the wall moves away from the water | 0.094323 mm | 0.094322 mm (469 vertices) | -0.00 % | 0.5 % | yes |
-| Reactions balance the applied load | applied 0, 78.453, 0 N | reactions -2.16e-10, -78.453, -9.4618e-06 N | 0.0000 % of 78.453 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 0, 78.453, 0 N | reactions 6.74e-10, -78.453, -9.4618e-06 N | 0.0000 % of 78.453 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 1.2e-05 %, moment 1.5e-06 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 19 s, counted True, listed [19] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 30 s, counted True, listed [30] |   |   | yes |
 
 ### V-50 Bearing load on two half lugs
 
-Mesh 2 mm, 47941 elements, 78611 nodes; 30 s from upload to result. Reference values: [reference.md](../verification/cases/V-50-bearing-load-lugs/reference.md).
+Mesh 2 mm, 47941 elements, 78611 nodes; 44 s from upload to result. Reference values: [reference.md](../verification/cases/V-50-bearing-load-lugs/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -1009,14 +1009,14 @@ Mesh 2 mm, 47941 elements, 78611 nodes; 30 s from upload to result. Reference va
 | Lower lug's support moment (the bearing load acts through the axis) | -59.113 N·m | -59.113 N·m (support lower-held) | -0.00 % | 0.1 % | yes |
 | Bending stress on the upper lug's outside at x = 120 mm | -47.972 MPa | -47.972 MPa (137 vertices) | +0.00 % | 0.5 % | yes |
 | Bending stress on the lower lug's outside at x = 120 mm | -47.972 MPa | -47.971 MPa (137 vertices) | -0.00 % | 0.5 % | yes |
-| Reactions balance the applied load | applied -1000, 0, 0 N | reactions 1000, 1.4151e-05, -1.2954e-08 N | 0.0000 % of 1000 N | 0.1 % | yes |
+| Reactions balance the applied load | applied -1000, 0, 0 N | reactions 1000, 1.4151e-05, -1.2182e-08 N | 0.0000 % of 1000 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 1.8e-07 %, moment 2e-07 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 16 s, counted True, listed [16] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 24 s, counted True, listed [24] |   |   | yes |
 
 ### V-51 Cantilever, line load on its end edge
 
-Mesh 2.5 mm, 50097 elements, 77196 nodes; 28 s from upload to result. Reference values: [reference.md](../verification/cases/V-51-line-load-cantilever/reference.md).
+Mesh 2.5 mm, 50097 elements, 77196 nodes; 38 s from upload to result. Reference values: [reference.md](../verification/cases/V-51-line-load-cantilever/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -1027,11 +1027,11 @@ Mesh 2.5 mm, 50097 elements, 77196 nodes; 28 s from upload to result. Reference 
 | Reactions balance the applied load | applied 0, -2224.1, 0 N | reactions -0.00084559, 2224.1, -7.923e-06 N | 0.0000 % of 2224.1 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 3.8e-05 %, moment 3.5e-06 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 14 s, counted True, listed [14] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 21 s, counted True, listed [21] |   |   | yes |
 
 ### V-52 L-bracket in blocks against tetrahedra
 
-Mesh 2.5 mm, 7936 elements, 39759 nodes; 21 s from upload to result. Reference values: [reference.md](../verification/cases/V-52-l-bracket-in-blocks/reference.md).
+Mesh 2.5 mm, 7936 elements, 39759 nodes; 27 s from upload to result. Reference values: [reference.md](../verification/cases/V-52-l-bracket-in-blocks/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -1042,14 +1042,14 @@ Mesh 2.5 mm, 7936 elements, 39759 nodes; 21 s from upload to result. Reference v
 | Deflection of the end of the base (mean over the end face) | -1.8922 mm | -1.8905 mm (289 vertices) | -0.09 % | 0.15 % | yes |
 | Bending stress σzz on the outside of the upright, 30 to 70 mm up | -112.03 MPa | -112.03 MPa (1033 vertices) | +0.00 % | 0.1 % | yes |
 | Bending stress σzz on the inside of the upright, 30 to 70 mm up | 116.01 MPa | 116 MPa (1033 vertices) | -0.01 % | 0.1 % | yes |
-| Reactions balance the applied load | applied 0, 0, -1000 N | reactions 1.64e-05, 2.8383e-10, 1000 N | 0.0000 % of 1000 N | 0.1 % | yes |
+| Reactions balance the applied load | applied 0, 0, -1000 N | reactions 1.64e-05, 8.7837e-11, 1000 N | 0.0000 % of 1000 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 1.9e-05 %, moment 2.7e-06 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 7 s, counted True, listed [7] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 10 s, counted True, listed [10] |   |   | yes |
 
 ### V-53 Plane wall, heat flow on a face
 
-Mesh 2.5 mm, 42818 elements, 63020 nodes; 17 s from upload to result. Reference values: [reference.md](../verification/cases/V-53-heat-flow-wall/reference.md).
+Mesh 2.5 mm, 42818 elements, 63020 nodes; 24 s from upload to result. Reference values: [reference.md](../verification/cases/V-53-heat-flow-wall/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -1064,11 +1064,11 @@ Mesh 2.5 mm, 42818 elements, 63020 nodes; 17 s from upload to result. Reference 
 | Heat flux and generation bring in what the setup gives | 540 W | 540 W | 0.0000 % of 540 W | 0.1 % | yes |
 | The run's heat balance closes | heat in 540 W | heat out 540 W | 0.0000 % of 540 W | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 5 s, counted True, listed [5] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 7 s, counted True, listed [7] |   |   | yes |
 
 ### V-54 Cantilever, forces on an edge and on vertices, accelerating
 
-Mesh 2.5 mm, 50097 elements, 77196 nodes; 30 s from upload to result. Reference values: [reference.md](../verification/cases/V-54-edge-and-vertex-forces/reference.md).
+Mesh 2.5 mm, 50097 elements, 77196 nodes; 40 s from upload to result. Reference values: [reference.md](../verification/cases/V-54-edge-and-vertex-forces/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -1078,13 +1078,13 @@ Mesh 2.5 mm, 50097 elements, 77196 nodes; 30 s from upload to result. Reference 
 | Clamp carries the edge force's 300 lbf | 300 lbf | 300 lbf (support clamp) | -0.00 % | 0.1 % | yes |
 | Clamp carries the vertex force's 1 kip less the bar's inertia, and nothing of the suppressed force | -574.6 lbf | -574.6 lbf (support clamp) | +0.00 % | 0.1 % | yes |
 | Reactions balance the applied load | applied 2555.9, -1334.5, 0 N | reactions -2555.9, 1334.5, 3.886e-07 N | 0.0000 % of 7675 N | 0.1 % | yes |
-| The run's balance check closes | force and moment | force 8.5e-07 %, moment 3e-07 % | 0.0000 % | 0.1 % | yes |
+| The run's balance check closes | force and moment | force 2.1e-06 %, moment 4.3e-07 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 16 s, counted True, listed [16] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 24 s, counted True, listed [24] |   |   | yes |
 
 ### V-55 Cantilever, load cases and combinations
 
-Mesh 2 mm, 47920 elements, 73656 nodes; 53 s from upload to result. Reference values: [reference.md](../verification/cases/V-55-load-case-combinations/reference.md).
+Mesh 2 mm, 47920 elements, 73656 nodes; 79 s from upload to result. Reference values: [reference.md](../verification/cases/V-55-load-case-combinations/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -1117,11 +1117,11 @@ Mesh 2 mm, 47920 elements, 73656 nodes; 53 s from upload to result. Reference va
 | Reactions balance the applied load, combination "Bending reversed" | applied 2000, 1000, 0 N | reactions -2000, -1000, -2.727e-05 N | 0.0000 % of 3000 N | 0.1 % | yes |
 | The run's balance check closes, combination "Bending reversed" | force and moment | force 1.6e-06 %, moment 4.9e-07 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 40 s, counted True, listed [40] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 62 s, counted True, listed [62] |   |   | yes |
 
 ### V-56 Thick sphere, internal pressure
 
-Mesh 2.5 mm, 73314 elements, 106365 nodes; 43 s from upload to result. Reference values: [reference.md](../verification/cases/V-56-thick-sphere/reference.md).
+Mesh 2.5 mm, 73314 elements, 106365 nodes; 62 s from upload to result. Reference values: [reference.md](../verification/cases/V-56-thick-sphere/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -1144,11 +1144,11 @@ Mesh 2.5 mm, 73314 elements, 106365 nodes; 43 s from upload to result. Reference
 | Reactions balance the applied load | applied 12564, 12564, 12564 N | reactions -12566, -12566, -12566 N | 0.0132 % of 25128 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 8.7e-08 %, moment 2.5e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 28 s, counted True, listed [28] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 44 s, counted True, listed [44] |   |   | yes |
 
 ### V-57 Heated and pressed block, 24 loaded faces
 
-Mesh 2.5 mm, 15070 elements, 23575 nodes; 20 s from upload to result. Reference values: [reference.md](../verification/cases/V-57-heated-block-many-faces/reference.md).
+Mesh 2.5 mm, 15070 elements, 23575 nodes; 25 s from upload to result. Reference values: [reference.md](../verification/cases/V-57-heated-block-many-faces/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -1170,11 +1170,11 @@ Mesh 2.5 mm, 15070 elements, 23575 nodes; 20 s from upload to result. Reference 
 | Reactions balance the applied load | applied -48000, 0, 0 N | reactions 48000, 0.00024782, -0.00028983 N | 0.0000 % of 48000 N | 0.1 % | yes |
 | The run's balance check closes | force and moment | force 1.4e-07 %, moment 7.1e-08 % | 0.0000 % | 0.1 % | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 7 s, counted True, listed [7] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 10 s, counted True, listed [10] |   |   | yes |
 
 ### V-58 Round cantilever, bending, twisting and stretching frequencies
 
-Mesh 4 mm, 12250 elements, 21305 nodes; 18 s from upload to result. Reference values: [reference.md](../verification/cases/V-58-round-cantilever-frequencies/reference.md).
+Mesh 4 mm, 12250 elements, 21305 nodes; 23 s from upload to result. Reference values: [reference.md](../verification/cases/V-58-round-cantilever-frequencies/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -1188,11 +1188,11 @@ Mesh 4 mm, 12250 elements, 21305 nodes; 18 s from upload to result. Reference va
 | Mode 10, first stretching, shape at mid-length | 0.70711 1 | 0.70624 1 (151 vertices) | -0.12 % | 0.3 % | yes |
 | Modes found | 10 | 10 |   | equal | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 8 s, counted True, listed [8] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 10 s, counted True, listed [10] |   |   | yes |
 
 ### V-59 NAFEMS FV16, cantilevered thin square plate
 
-Mesh 0.125 m, 11280 elements, 80068 nodes; 46 s from upload to result. Reference values: [reference.md](../verification/cases/V-59-thin-cantilever-plate/reference.md).
+Mesh 0.125 m, 11280 elements, 80068 nodes; 54 s from upload to result. Reference values: [reference.md](../verification/cases/V-59-thin-cantilever-plate/reference.md).
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -1206,7 +1206,7 @@ Mesh 0.125 m, 11280 elements, 80068 nodes; 46 s from upload to result. Reference
 | Mode 6 (NAFEMS 6.555 Hz) | 6.5241 Hz | 6.5161 Hz (mode 6) | -0.1229 % | 0.3 % | yes |
 | Modes found | 6 | 6 |   | equal | yes |
 | Solver log has no unexpected warnings | none | none |   |   | yes |
-| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 32 s, counted True, listed [32] |   |   | yes |
+| Solve time recorded and counted, listed once | at least 1 s counted, listed once | 37 s, counted True, listed [37] |   |   | yes |
 
 ### Ledger
 
@@ -1214,9 +1214,9 @@ The ledger over the whole run: the solver time the cases used, against the solve
 
 | Check | Reference | ClearFEA | Error | Tolerance | Within tolerance |
 | --- | --- | --- | --- | --- | --- |
-| Solver time used equals the sum of the jobs' counted seconds | 1089 s over 118 jobs | 1089 s |   | exact | yes |
+| Solver time used equals the sum of the jobs' counted seconds | 1554 s over 118 jobs | 1554 s |   | exact | yes |
 | Each job counts its measured seconds, or none with a reason | 118 jobs ended | 118 jobs matched |   | exact | yes |
-| Each run is listed once with exactly its recorded solve time | 59 runs, 775 s | 59 runs matched |   | exact | yes |
+| Each run is listed once with exactly its recorded solve time | 59 runs, 1123 s | 59 runs matched |   | exact | yes |
 
 ## Acceptance cases
 
