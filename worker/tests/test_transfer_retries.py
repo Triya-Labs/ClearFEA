@@ -11,6 +11,7 @@ import http.client
 import io
 import json
 import threading
+import time
 import urllib.error
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -119,6 +120,8 @@ class Storage:
         self.stored: list[bytes] = []
         self.requests = 0
         self.short: list[int] = []
+        #: Bytes that came on a connection after a body had reached its Content-Length.
+        self.beyond: list[bytes] = []
         storage = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -135,6 +138,14 @@ class Storage:
                 if len(body) < length:
                     storage.short.append(len(body))
                     return
+                # Anything the client sent past the length it named.
+                self.connection.settimeout(0.3)
+                try:
+                    beyond = self.rfile.read1(64)
+                except TimeoutError:
+                    beyond = b""
+                if beyond:
+                    storage.beyond.append(beyond)
                 status, answer, headers = step
                 if status == 200:
                     storage.stored.append(body)
@@ -209,14 +220,20 @@ def test_a_connection_dropped_half_way_is_sent_again_from_the_start() -> None:
 
 
 def test_a_stream_that_ends_early_is_never_stored_short() -> None:
-    # The first try's stream holds 4 bytes fewer than its length: the try fails before the
-    # request reaches its end, and the next, read again whole, is the one file stored.
+    # The first try's stream holds 4 bytes fewer than its length: the try fails at once, before
+    # the request reaches its end, rather than waiting the client's timeout for an answer to a
+    # body storage is still waiting for, and the next, read again whole, is the one file stored.
     whole = b"r" * 4096
     with Storage([]) as storage:
         source = from_bytes(whole[:-4], whole, size=len(whole))
-        client().send(storage.url, source, lambda _: None)
+        began = time.monotonic()
+        ApiClient("http://127.0.0.1:1", "t", "w1", timeout=20.0).send(
+            storage.url, source, lambda _: None
+        )
+        took = time.monotonic() - began
     assert storage.stored == [whole]
-    assert all(len(b) == len(whole) for b in storage.stored)
+    assert source.opened == [0, 1]
+    assert took < 5.0, f"the short try waited {took:.1f} s for an answer"
 
 
 def test_a_stream_longer_than_its_length_is_sent_at_its_length() -> None:
@@ -224,6 +241,8 @@ def test_a_stream_longer_than_its_length_is_sent_at_its_length() -> None:
         client().send(storage.url, from_bytes(b"abcdefgh", size=5), lambda _: None)
     assert storage.stored == [b"abcde"]
     assert storage.requests == 1
+    # Nothing past the length went on the connection.
+    assert storage.beyond == []
 
 
 def test_a_refusal_fails_at_once_with_its_words() -> None:
@@ -341,3 +360,37 @@ def test_a_retrys_pause_ends_at_the_managers_ceiling() -> None:
     [(_, body)] = outcomes(api)
     assert (body["status"], body["failureCause"]) == ("failed", "transfer_failed")
     assert "600 s a job may take" in body["failureMessage"]
+
+
+def test_a_download_cut_off_half_way_is_fetched_again_whole(tmp_path: Any) -> None:
+    # The plain worker's download: a body that ends before its Content-Length is tried again,
+    # never kept short.
+    whole = b"s" * 1000
+    gets: list[int] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 (name fixed by BaseHTTPRequestHandler)
+            gets.append(1)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(whole)))
+            self.end_headers()
+            self.wfile.write(whole if len(gets) > 1 else whole[:400])
+            self.wfile.flush()
+            self.close_connection = True
+            if len(gets) == 1:
+                self.connection.shutdown(2)
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        into = tmp_path / "model.step"
+        client().download(f"http://127.0.0.1:{server.server_address[1]}/b/model.step", into)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert into.read_bytes() == whole
+    assert len(gets) == 2

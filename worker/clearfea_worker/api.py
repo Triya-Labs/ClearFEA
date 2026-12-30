@@ -221,8 +221,16 @@ class ApiClient:
                 kind = response.headers.get("Content-Type", "")
                 if url.startswith(f"{self._base_url}/") and kind.startswith("text/html"):
                     raise self._blocked(response.status)
+                length = response.headers.get("Content-Length")
                 with destination.open("wb") as f:
                     shutil.copyfileobj(response, f)
+                    written = f.tell()
+                # http.client gives a body cut off half way as its end, without IncompleteRead,
+                # when it is read in pieces: a short file is tried again, never kept (M24.44).
+                if length is not None and length.isdigit() and written != int(length):
+                    raise OSError(
+                        f"The download ended at {written} bytes of the {length} it names."
+                    )
 
         self._transfer(url, fetch)
 
