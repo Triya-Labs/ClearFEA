@@ -38,6 +38,7 @@ import logging
 import os
 import re
 import shutil
+import tarfile
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -247,6 +248,8 @@ class _Clocks:
     monotonic: Callable[[], float] = time.monotonic
     #: For comparing with Docker's timestamps.
     wall: Callable[[], float] = time.time
+    #: For the pauses between a transfer's tries (M24.44).
+    sleep: Callable[[float], None] = time.sleep
 
 
 @dataclass
@@ -1215,7 +1218,9 @@ class Manager:
                     log.warning("Job %s: no download named %r is written", t.job.id, transfer.name)
                     continue
                 try:
-                    t.client.fetch(transfer.url, self._into(t, transfer.name))
+                    t.client.fetch(
+                        transfer.url, self._into(t, transfer.name), self._pause(t, download=True)
+                    )
                 except ApiError as error:
                     log.warning("Job %s: %s was not downloaded: %s", t.job.id, transfer.name, error)
                 except _UploadEnded as ended:
@@ -1407,6 +1412,11 @@ class Manager:
                 return None, None
             log.warning("Job %s: its outputs could not be read: %s", t.job.id, error)
             return None, str(error)
+        except (tarfile.TarError, OSError) as error:
+            # Docker's archive of the outputs broke off while it was being read (M24.44): the
+            # try fails as a transfer, reported, rather than not at all.
+            log.warning("Job %s: its outputs' archive broke off: %s", t.job.id, error)
+            return None, f"{sending}: the archive of the outputs broke off: {error}"
         return None, None
 
     def _within_cap(self, t: Try, name: str, length: int) -> None:
@@ -1435,7 +1445,35 @@ class Manager:
                 self._within_cap(t, name, length)
                 yield held(body), length
 
-        t.client.send(uploads[name], source)
+        t.client.send(uploads[name], source, self._pause(t))
+
+    def _pause(self, t: Try, download: bool = False) -> Callable[[float], None]:
+        """The wait between a transfer's tries (M24.44): a second at a time, ended with
+        _UploadEnded as soon as the try's transfers go no further (the API no longer holds the
+        job, a stop is asked of a download, the job's time limit and its grace or the manager's
+        ceiling is passed), so a retry's pause holds the slot no longer than a read would."""
+
+        def why() -> str | None:
+            if download:
+                if t.gone:
+                    return "the API no longer holds the job"
+                if t.stop_asked is not None:
+                    return "a stop was asked"
+                return self._transfer_ended(t)
+            return self._upload_ended(t)
+
+        def pause(seconds: float) -> None:
+            end = self.clocks.wall() + seconds
+            while True:
+                ended = why()
+                if ended is not None:
+                    raise _UploadEnded(ended)
+                left = end - self.clocks.wall()
+                if left <= 0:
+                    return
+                self.clocks.sleep(min(left, 1.0))
+
+        return pause
 
     def _upload_ended(self, t: Try) -> str | None:
         """Why a try's uploads go no further, asked at every read of an output: the API no longer
