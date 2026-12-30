@@ -3,6 +3,7 @@
 the manager holds of it while its container is filled, runs and is emptied, and the time it
 reports for it."""
 
+import re
 import threading
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
@@ -165,4 +166,24 @@ def refused_words(what: str) -> str:
         f"{what} The compute manager uploads only the files the job was given to write, so this "
         "try's results were not kept. This is a fault in ClearFEA, not in your setup; run it "
         "again, and report it if it fails the same way."
+    )
+
+
+#: A link in a transfer's error: an upload link carries its signature, which may write the file
+#: until it runs out, so it never goes into a failure's words, which the job's owner reads.
+_LINK = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
+#: The longest reason a failure's words carry.
+TRANSFER_REASON_CHARS = 300
+
+
+def transfer_words(why: str) -> str:
+    """The failure's words for a try whose outputs could not be uploaded (M24.43, ADR-428): which
+    output and what failed, so that the cause shows on the job and in the admin's list, with every
+    link taken out."""
+    reason = " ".join(_LINK.sub("its link", why).split()).rstrip(".")
+    if len(reason) > TRANSFER_REASON_CHARS:
+        reason = reason[: TRANSFER_REASON_CHARS - 3].rstrip() + "..."
+    return (
+        f"The results of this try could not be sent to storage ({reason}). This is a fault in "
+        "ClearFEA, not in your setup; run it again, and report it if it fails the same way."
     )

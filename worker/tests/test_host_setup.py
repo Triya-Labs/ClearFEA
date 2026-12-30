@@ -11,6 +11,8 @@ Held: the environment file from the environment; exit 2 with the missing names a
 changed; no prompt without a terminal and a prompt for the missing values alone with one; no
 secret in any program's arguments or environment or in the output; and a second run that
 restarts and reloads nothing, while a changed value moves the manager only once no job runs.
+The updater's move of the manager waits as well for a job whose container has ended and whose
+outputs are being uploaded, or that is being given its downloads (M24.43, ADR-428).
 """
 
 import json
@@ -22,6 +24,7 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -108,13 +111,25 @@ elif name == "docker":
             sys.exit(1)
         print("sha256:feed")
     elif args[:1] == ["inspect"]:
+        # The job containers that are not running: {id: [status, finished, created]}.
+        held = json.loads(flag("containers").read_text()) if flag("containers").exists() else {}
         started = flag("manager-started")
-        if not started.exists():
+        if args[-1] in held:
+            print(" ".join(held[args[-1]]))
+        elif args[-1] == "c0ffee" and flag("jobs").exists():
+            print("running 0001-01-01T00:00:00Z 2026-01-01T00:00:00Z")
+        elif args[-1] != "clearfea-manager" or not started.exists():
             sys.exit(1)
-        print(started.read_text() if "StartedAt" in after("--format") else "sha256:feed")
+        else:
+            print(started.read_text() if "StartedAt" in after("--format") else "sha256:feed")
     elif args[:1] == ["ps"]:
+        if flag("ps-fails").exists():
+            sys.exit(1)
         if flag("jobs").exists():
             print("c0ffee")
+        if "--all" in args and flag("containers").exists():
+            for container in json.loads(flag("containers").read_text()):
+                print(container)
 elif name == "ufw":
     if args[:1] == ["status"]:
         if flag("ufw").exists():
@@ -194,6 +209,29 @@ class Host:
             text=True,
             timeout=120,
         )
+
+    def update(self) -> subprocess.CompletedProcess[str]:
+        """A run of the image updater bootstrap.sh installed, as its timer runs it."""
+        (self.state / "calls.jsonl").unlink(missing_ok=True)
+        return subprocess.run(
+            ["/bin/bash", str(self.root / "usr/local/lib/clearfea/update-image.sh")],
+            env=self.base_env
+            | {
+                "CLEARFEA_ENV_FILE": str(self.env_file),
+                "CLEARFEA_IMAGE_DIR": str(self.root / "var/lib/clearfea/images"),
+                "CLEARFEA_MANAGER_UNIT": str(
+                    self.root / "etc/systemd/system/clearfea-manager.service"
+                ),
+            },
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+    def job_containers(self, **containers: tuple[str, str, str]) -> None:
+        """The job containers Docker holds that are not running, by id: their status, the time
+        they finished and the time they were made, as `docker inspect` gives them."""
+        self.flag("containers").write_text(json.dumps({k: list(v) for k, v in containers.items()}))
 
     def calls(self) -> list[dict[str, object]]:
         log = self.state / "calls.jsonl"
@@ -355,7 +393,7 @@ def test_a_changed_token_moves_the_manager_once_no_job_runs(host: Host) -> None:
     assert host.flag("manager-started").read_text() == started
     assert (
         "the manager moves onto the settings or unit that changed after it started"
-        " once its running jobs have ended" in done.stdout
+        " once its jobs have ended and their outputs are uploaded" in done.stdout
     )
     assert "keeps running on what it had until its running jobs have ended" in done.stdout
     assert host.changes() == []
@@ -363,18 +401,7 @@ def test_a_changed_token_moves_the_manager_once_no_job_runs(host: Host) -> None:
     assert host.token not in done.stdout + done.stderr
     # The job ends; the updater's next run moves the manager.
     host.flag("jobs").unlink()
-    updater = subprocess.run(
-        ["/bin/bash", str(host.root / "usr/local/lib/clearfea/update-image.sh")],
-        env=host.base_env
-        | {
-            "CLEARFEA_ENV_FILE": str(host.env_file),
-            "CLEARFEA_IMAGE_DIR": str(host.root / "var/lib/clearfea/images"),
-            "CLEARFEA_MANAGER_UNIT": str(host.root / "etc/systemd/system/clearfea-manager.service"),
-        },
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    updater = host.update()
     assert updater.returncode == 0, updater.stdout + updater.stderr
     assert "restarting the manager onto the settings or unit" in updater.stdout
     assert ["try-restart", "clearfea-manager"] in host.named("systemctl")
@@ -558,3 +585,89 @@ def test_a_runsc_removed_with_its_settings_kept_is_installed_again(host: Host) -
     assert done.returncode == 0, done.stderr
     assert "runsc 20261214.0 installed." in done.stdout
     assert any("runsc=20261214.0" in args for args in host.named("apt-get"))
+
+
+def _docker_time(seconds_ago: float) -> str:
+    """A time as `docker inspect` gives it, in nanoseconds and UTC."""
+    moment = datetime.now(UTC) - timedelta(seconds=seconds_ago)
+    return moment.strftime("%Y-%m-%dT%H:%M:%S.") + f"{moment.microsecond:06d}123Z"
+
+
+NEVER = "0001-01-01T00:00:00Z"
+
+
+def _with_a_newer_image(host: Host) -> None:
+    """The manager runs, and the API then names an image other than the one it runs."""
+    assert host.run(**host.given()).returncode == 0
+    host.base_env["SETUP_TEST_TAG"] = "src-" + "fedcba9876543210fedc"
+    # The played Docker loads any image and gives every image one id, so the move is asked for
+    # by the settings: the same branch of the updater as a new image, and its words.
+    time.sleep(1.1)
+    os.utime(host.env_file)
+
+
+@pytest.mark.parametrize(
+    ("status", "finished", "created", "doing"),
+    [
+        ("exited", 60, 400, "its outputs being uploaded"),
+        ("created", None, 5, "its downloads being written into it"),
+        ("dead", 30, 400, "ended by Docker and not yet reported"),
+    ],
+)
+def test_a_job_container_that_does_not_run_still_holds_the_move(
+    host: Host, status: str, finished: float | None, created: float, doing: str
+) -> None:
+    """A job is in hand until the manager removes its container, which it does only once it has
+    reported the job (M24.43): a move while its outputs were uploaded cut them, and the job
+    ended as a failed transfer."""
+    _with_a_newer_image(host)
+    started = host.flag("manager-started").read_text()
+    when = NEVER if finished is None else _docker_time(finished)
+    host.job_containers(c0ffee=(status, when, _docker_time(created)))
+    done = host.update()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert host.flag("manager-started").read_text() == started, doing
+    assert "once its jobs have ended and their outputs are uploaded" in done.stdout
+    assert ["try-restart", "clearfea-manager"] not in host.named("systemctl")
+    # The manager reports the job and removes its container: the next run moves it.
+    host.flag("containers").unlink()
+    moved = host.update()
+    assert moved.returncode == 0, moved.stdout + moved.stderr
+    assert "restarting the manager onto the settings or unit" in moved.stdout
+    assert ["try-restart", "clearfea-manager"] in host.named("systemctl")
+
+
+def test_a_container_left_over_an_hour_after_its_end_does_not_hold_the_move(host: Host) -> None:
+    """Its job's upload links have run out, so no upload of it can be cut: it is one the manager
+    failed to remove, and the next manager clears it up. It must not keep the host on an old
+    image for good."""
+    _with_a_newer_image(host)
+    host.job_containers(
+        beef=("exited", _docker_time(3700), _docker_time(4000)),
+        cafe=("created", NEVER, _docker_time(3700)),
+    )
+    done = host.update()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "the job container beef ended over an hour ago and was not removed" in done.stdout
+    assert "the job container cafe ended over an hour ago" in done.stdout
+    assert ["try-restart", "clearfea-manager"] in host.named("systemctl")
+
+
+def test_a_recent_container_beside_an_old_one_holds_the_move(host: Host) -> None:
+    _with_a_newer_image(host)
+    host.job_containers(
+        beef=("exited", _docker_time(3700), _docker_time(4000)),
+        cafe=("exited", _docker_time(10), _docker_time(200)),
+    )
+    done = host.update()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert ["try-restart", "clearfea-manager"] not in host.named("systemctl")
+
+
+def test_docker_that_does_not_list_its_containers_holds_the_move(host: Host) -> None:
+    """No answer is no sign that no job is in hand."""
+    _with_a_newer_image(host)
+    host.flag("ps-fails").touch()
+    done = host.update()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert ["try-restart", "clearfea-manager"] not in host.named("systemctl")

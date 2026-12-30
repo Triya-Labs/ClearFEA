@@ -4,6 +4,10 @@ What changed for users of ClearFEA, release by release. The format follows Keep 
 
 ## Unreleased
 
+### Fixed
+
+- **A run is no longer lost while a solver machine updates itself.** A machine moving to a new version of ClearFEA now waits until every job it holds has finished sending its results, and a job whose results could not be sent says which file and why on its failure.
+
 ## 0.11.1 - 2026-12-30
 
 ### Changed

@@ -103,7 +103,7 @@ from .containers import (
 )
 from .docker import DockerClient, DockerError
 from .messages import OUTPUTS, JobOutcome, OutputReader
-from .relay import Try, refused_words, scratch_words
+from .relay import Try, refused_words, scratch_words, transfer_words
 from .scratch import ScratchError, ScratchFs, Usage
 from .stats import SAMPLE_SECONDS, ContainerSampler, CpuTimes, host_load
 
@@ -1370,11 +1370,14 @@ class Manager:
         }
         folder = f"{SCRATCH}/{OUTPUTS}"
         length = 0
+        # The output being sent, which the failure's words name (M24.43).
+        sending = "the outputs"
         try:
             with self.docker.get_archive(t.container, folder) as archive:
                 for output in outputs(archive, frozenset(uploads)):
                     if t.gone:
                         return None, None
+                    sending = output.name
                     # The length the archive names, before anything of the file is read: a
                     # file of holes takes no disk and may be named longer than any disk.
                     length += output.size
@@ -1392,7 +1395,7 @@ class Manager:
             return str(refused), None
         except ApiError as error:
             log.warning("Job %s: an upload failed: %s", t.job.id, error)
-            return None, str(error)
+            return None, f"{sending}: {error}"
         except DockerError as error:
             if error.status == 404:
                 # The job took its outputs folder away: it left nothing to upload.
@@ -1511,7 +1514,11 @@ class Manager:
                 self._report_stopped(t, metering)
             elif transfer is not None:
                 t.client.fail(
-                    job_id, "platform_fault", TRANSFER_FAILED, billable_ms=metering.billable_ms
+                    job_id,
+                    "platform_fault",
+                    TRANSFER_FAILED,
+                    transfer_words(transfer),
+                    billable_ms=metering.billable_ms,
                 )
             elif outcome is not None and outcome.status == "succeeded":
                 assert outcome.result is not None

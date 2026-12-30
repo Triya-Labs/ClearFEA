@@ -12,11 +12,15 @@
 # SHA-256, loads it and points clearfea-worker:current at it. Each job starts a fresh container of
 # clearfea-worker:current, so the next job runs the new image and a running job is not touched.
 # The manager itself runs from the same image: it is started when it is enabled but not running
-# (the first image after bootstrap.sh), and restarted onto a new image once no job container
-# runs (a restart would not stop a job, ADR-121 item 5, but the job's statistics so far would be
-# lost), so it may lag behind while jobs run back to back. In the same way it restarts the manager
-# once no job runs when the environment file or the manager's unit is newer than the running
-# manager (M24.19, ADR-373): bootstrap.sh run again with a changed value, or an edit by hand.
+# (the first image after bootstrap.sh), and restarted onto a new image once it has no job in hand
+# (a restart would not stop a job, ADR-121 item 5, but the job's statistics so far would be
+# lost), so it may lag behind while jobs run back to back. A job is in hand from its container's
+# creation to its removal, which the manager does only once it has reported the job: while the
+# downloads are written into it, while it runs, and while its outputs are uploaded after it has
+# ended (M24.43, ADR-428). A restart in that last part waited for the uploads only so long, and
+# then cut them. In the same way it restarts the manager once no job is in hand when the
+# environment file or the manager's unit is newer than the running manager (M24.19, ADR-373):
+# bootstrap.sh run again with a changed value, or an edit by hand.
 #
 # Settings come from the manager's environment file (CLEARFEA_ENV_FILE, default
 # /etc/clearfea/manager.env). The worker token and the Access pair never go on a command line,
@@ -62,6 +66,37 @@ settings_newer() {
 
 image_id() {
   docker image inspect --format '{{.Id}}' "$1" 2>/dev/null || true
+}
+
+# How long an ended job container that the manager has not removed holds the manager's move: the
+# hour a job's upload links stay valid after its stop limit, past which no upload can succeed.
+# One older than that is one the manager failed to remove, which the next manager clears up.
+ENDED_HOLD_SECONDS=3600
+
+# Whether the manager has a job in hand (M24.43, ADR-428): any container of a job, running or
+# not, until the manager removes it once it has reported the job. A created one is being given
+# its downloads, an ended one is having its outputs uploaded. Says why one is left out.
+jobs_in_hand() {
+  local containers container facts status finished created ended now
+  # Docker not answering is no sign that nothing is in hand.
+  containers=$(docker ps --all --quiet --filter "label=$HOST_LABEL") || return 0
+  now=$(date +%s)
+  for container in $containers; do
+    # Removed since it was listed: its job is reported.
+    facts=$(docker inspect --format '{{.State.Status}} {{.State.FinishedAt}} {{.Created}}' \
+      "$container" 2>/dev/null) || continue
+    read -r status finished created <<<"$facts"
+    case "$status" in
+      running | paused | restarting | removing) return 0 ;;
+    esac
+    # A created container never finished: Docker's FinishedAt is then the year 1.
+    finished=$(date -d "$finished" +%s 2>/dev/null) || finished=0
+    created=$(date -d "$created" +%s 2>/dev/null) || created=0
+    ended=$((finished > created ? finished : created))
+    if [ $((now - ended)) -lt "$ENDED_HOLD_SECONDS" ]; then return 0; fi
+    echo "update-image: the job container $container ended over an hour ago and was not removed; the next manager clears it up"
+  done
+  return 1
 }
 
 [ -r "$ENV_FILE" ] || die "Cannot read $ENV_FILE. Run bootstrap.sh first (docs/DEPLOYMENT.md section 4.3)."
@@ -166,7 +201,7 @@ for old in $(docker image ls --format '{{.Repository}}:{{.Tag}}' "$REPOSITORY" |
 done
 docker image prune --force >/dev/null
 
-# Move the manager onto it once no job runs -----------------------------------------------------
+# Move the manager onto it once no job is in hand -----------------------------------------------
 manager_image=$(docker inspect --format '{{.Image}}' "$MANAGER" 2>/dev/null || true)
 if [ -z "$manager_image" ]; then
   # Not running: bootstrap.sh enables it before there may be an image to start it from.
@@ -183,10 +218,10 @@ else
   fi
   if [ -z "$moves" ]; then
     :
-  elif [ -z "$(docker ps --quiet --filter "label=$HOST_LABEL")" ]; then
+  elif ! jobs_in_hand; then
     echo "update-image: restarting the manager $moves"
     systemctl try-restart "$MANAGER"
   else
-    echo "update-image: the manager moves $moves once its running jobs have ended"
+    echo "update-image: the manager moves $moves once its jobs have ended and their outputs are uploaded"
   fi
 fi
