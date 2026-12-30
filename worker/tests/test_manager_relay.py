@@ -57,7 +57,7 @@ from clearfea_worker.manager.messages import (
     outcome_lines,
     stage_line,
 )
-from clearfea_worker.manager.relay import LogCursor
+from clearfea_worker.manager.relay import TRANSFER_REASON_CHARS, LogCursor, transfer_words
 from clearfea_worker.runner import run_relayed_job
 
 from .fake_api import FakeApi
@@ -241,6 +241,56 @@ def test_an_upload_that_keeps_failing_fails_the_try_as_a_transfer(
         manager.tick()
     [(_, body)] = outcomes(api)
     assert (body["failureCategory"], body["failureCause"]) == ("platform_fault", "transfer_failed")
+    # Its words say which output and what failed (M24.43), and hold no link: an upload link may
+    # carry the signature that writes the file.
+    words = body["failureMessage"]
+    assert "mesh.bin" in words and "answered 500" in words and "Network connection lost" in words
+    assert "://" not in words and api.url not in words
+    assert words.endswith("run it again, and report it if it fails the same way.")
+
+
+def test_a_failed_uploads_words_hold_no_link_and_are_kept_short() -> None:
+    signed = (
+        "https://account.r2.example/bucket/runs/r1/results.frd?X-Amz-Algorithm=AWS4-HMAC-SHA256"
+        "&X-Amz-Signature=" + "ab" * 32
+    )
+    words = transfer_words(f"results.frd: Transfer {signed} answered 403: {'x ' * 400}")
+    assert "X-Amz" not in words and "://" not in words and "ab" * 32 not in words
+    assert "results.frd: Transfer its link answered 403" in words
+    reason = words[words.index("(") + 1 : words.index(")")]
+    assert len(reason) <= TRANSFER_REASON_CHARS
+    assert transfer_words("the try is past the 46800 s a job may take.").startswith(
+        "The results of this try could not be sent to storage (the try is past the 46800 s a job "
+        "may take). This is a fault in ClearFEA"
+    )
+
+
+@pytest.mark.parametrize(
+    "why",
+    [
+        "a: Transfer x_https://h/x?X-Amz-Signature={sig} failed",
+        "a: Transfer 1https://h/x?X-Amz-Signature={sig} failed",
+        "a: answered 403: path /bucket/x?X-Amz-Signature={sig}",
+    ],
+)
+def test_a_signature_outside_a_plain_link_is_taken_out(why: str) -> None:
+    assert "ef" * 32 not in transfer_words(why.format(sig="ef" * 32))
+
+
+def test_a_storages_xml_answer_is_cut_down_to_its_code_and_message() -> None:
+    """The owner reads these words in the Messages panel: the storage's code and message, not its
+    markup, ids or its echo of the request."""
+    body = (
+        '<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code><Message>Request '
+        "has expired</Message><X-Amz-Expires>3600</X-Amz-Expires><RequestId>4442587FB7D0A2F9"
+        "</RequestId><Resource>https://account.r2.example/bucket/runs/r1/results.frd?"
+        "X-Amz-Signature=" + "cd" * 32 + "</Resource></Error>"
+    )
+    link = "https://account.r2.example/x"
+    words = transfer_words(f"results.frd: Transfer {link} answered 403: {body}")
+    told = "(results.frd: Transfer its link answered 403: AccessDenied, Request has expired)"
+    assert told in words
+    assert "<" not in words and "RequestId" not in words and "cd" * 32 not in words
 
 
 @pytest.fixture

@@ -3,6 +3,8 @@
 the manager holds of it while its container is filled, runs and is emptied, and the time it
 reports for it."""
 
+import html
+import re
 import threading
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
@@ -165,4 +167,40 @@ def refused_words(what: str) -> str:
         f"{what} The compute manager uploads only the files the job was given to write, so this "
         "try's results were not kept. This is a fault in ClearFEA, not in your setup; run it "
         "again, and report it if it fails the same way."
+    )
+
+
+#: A link in a transfer's error: an upload link carries its signature, which may write the file
+#: until it runs out, so it never goes into a failure's words, which the job's owner reads.
+_LINK = re.compile(r"[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
+#: A link's query told without its scheme (a storage echoing a path), which may hold a signature.
+_QUERY = re.compile(r"\?\S*=\S*")
+#: The code and message of a storage's XML answer (`<Error><Code>...</Code><Message>...`).
+_XML_CODE = re.compile(r"<Code>([^<]*)</Code>")
+_XML_MESSAGE = re.compile(r"<Message>([^<]*)</Message>")
+#: The longest reason a failure's words carry.
+TRANSFER_REASON_CHARS = 300
+
+
+def _plain(why: str) -> str:
+    """A storage's XML answer cut down to its code and its message, which is what the owner
+    reads of it in the Messages panel; the rest of it is markup, ids and the request's echo."""
+    start = why.find("<")
+    if start < 0:
+        return why
+    told = [m.group(1).strip() for m in (_XML_CODE.search(why), _XML_MESSAGE.search(why)) if m]
+    return " ".join([why[:start].rstrip(), html.unescape(", ".join(t for t in told if t))]).strip()
+
+
+def transfer_words(why: str) -> str:
+    """The failure's words for a try whose outputs could not be uploaded (M24.43, ADR-428): which
+    output and what failed, with every link taken out and a storage's XML answer cut down to its
+    code and message. The job's owner reads them in the Messages panel and on the job's chip, as
+    the admin does in the jobs list and the events."""
+    reason = " ".join(_plain(_QUERY.sub("", _LINK.sub("its link", why))).split()).rstrip(".")
+    if len(reason) > TRANSFER_REASON_CHARS:
+        reason = reason[: TRANSFER_REASON_CHARS - 3].rstrip() + "..."
+    return (
+        f"The results of this try could not be sent to storage ({reason}). This is a fault in "
+        "ClearFEA, not in your setup; run it again, and report it if it fails the same way."
     )
