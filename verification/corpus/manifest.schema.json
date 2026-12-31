@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/shubhs650/mesh0/tests/corpus/manifest.schema.json",
+  "$id": "https://github.com/Triya-Labs/mesh0/tests/corpus/manifest.schema.json",
   "title": "mesh0 QA synthetic CAD corpus manifest",
   "description": "Written by tests/corpus/generate_corpus.py. Plan: docs/qa-audit/EXECUTION_PLAN.md section 2.1. Lengths in mm, inertia for unit density in mm^5 about the centroid, mass in kg.",
   "type": "object",

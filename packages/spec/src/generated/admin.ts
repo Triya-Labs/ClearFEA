@@ -588,7 +588,7 @@ export interface AdminLane {
   queued: AdminJob[];
 }
 /**
- * Something the admin should act on, shown on the dashboard only (Shubham, 2026-10-22).
+ * Something the admin should act on, shown on the dashboard only.
  *
  * This interface was referenced by `Admin`'s JSON-Schema
  * via the `definition` "AdminAlert".

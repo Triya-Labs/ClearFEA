@@ -39,7 +39,7 @@ look at the stresses and temperatures, save four views, fill in the report's tit
 the report and download it and the raw result file. No file was edited by hand and no value
 was written through the API. The screenshots are in the project's `m9.6/` folder.
 
-The check names the laptop; that run belongs to M9.2 (Shubham's laptop), so check 1 stays open
+The check names the laptop; that run belongs to M9.2 (the maintainer's laptop), so check 1 stays open
 until then. For it: the 10 mm mesh estimates 1.5 GiB and 22 s on the small machine size; the
 6 mm mesh estimates 8.7 GiB and 4.3 min on the medium (16 GiB) size and was billed 175 s.
 

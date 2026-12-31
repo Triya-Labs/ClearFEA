@@ -30,7 +30,7 @@
 # manager is restarted (by the updater, which this script runs) only when its settings, its unit
 # or its image changed, and never while a job runs.
 #
-# It never creates, orders or restarts a VPS (Shubham, 2026-10-22).
+# It never creates, orders or restarts a VPS (the maintainer, 2026-10-22).
 set -euo pipefail
 
 # The shell's own words only, up to the point where the values given are taken.

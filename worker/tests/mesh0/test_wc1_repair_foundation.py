@@ -500,7 +500,7 @@ def test_6_the_contract_defaults_are_the_gate_constants_and_never_looser():
 
 def test_6_the_gate_table_of_quality_py_is_pinned():
     """Wave C repairs meshes; it never moves a threshold. worker/quality.py is the file of main at b0ada79, and its
-    gate constants and rules are these. A change here needs Shubham's approval of the new numbers first."""
+    gate constants and rules are these. A change here needs the maintainer's approval of the new numbers first."""
     assert (Q.SICN_FAIL, Q.JACOBIAN_FAIL, Q.JACOBIAN_WARN, Q.ASPECT_WARN, Q.ASPECT_HARD) == (0.01, 0.025, 0.1, 10.0, 30.0)
     assert (Q.SHAPE_FACTOR_WARN, Q.SKEWNESS_WARN, Q.LAYER_ASPECT_WARN, Q.WARN_FRACTION, Q.NODE_TOL) == (1e-4, 0.9, 100.0, 0.0005, 1e-9)
     assert Q.ANGLE_LIMITS == {True: (5.0, 170.0), False: (10.0, 160.0)}

@@ -545,7 +545,7 @@ const tries = (n: number) => (n === 1 ? "1 try" : `${n} tries`);
 
 /**
  * What the admin should act on (M13.2, ADR-127; M13.5, ADR-130), shown on the dashboard only
- * (Shubham, 2026-10-22): no solver host, a silent one, a paused queue, a low disk on the host,
+ * (the maintainer, 2026-10-22): no solver host, a silent one, a paused queue, a low disk on the host,
  * tries out of memory and repeated faults of the platform. Nothing here restarts or starts a
  * machine: the admin restarts the VPS by hand.
  */

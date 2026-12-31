@@ -41,7 +41,7 @@ Product decisions for ClearFEA, from the interview of 2026-10-13, followed by a 
 *Changed 2026-12-09: the hosted closed beta, self-hosting and the wallet items are replaced by ADR-148 (what this repository is, and that it deploys nothing by itself) and ADR-150 (usage in solver time). The rest describes the prototype as built.*
 
 - **Prototype shape.** Cloud-shaped and run locally: web frontend, an API written for Cloudflare Workers (run in its local emulator with local D1 and R2), and a separate containerised job worker. The same container runs on AWS in Phase 1.
-- **Hosted closed beta (Shubham, 2026-10-19).** Self-hosting proved too much for the intended testers, so the prototype also goes live at `clearfea.triyalabs.com` for two or three invited engineers: Cloudflare Workers, D1 and R2 for the site, API and files, Google sign-in on an admin-managed allowlist, and the job worker on AWS Fargate machines started on demand that cost nothing while idle (ADR-095, milestone M10). Self-hosting stays first-class.
+- **Hosted closed beta (the maintainer, 2026-10-19).** Self-hosting proved too much for the intended testers, so the prototype also goes live at `clearfea.triyalabs.com` for two or three invited engineers: Cloudflare Workers, D1 and R2 for the site, API and files, Google sign-in on an admin-managed allowlist, and the job worker on AWS Fargate machines started on demand that cost nothing while idle (ADR-095, milestone M10). Self-hosting stays first-class.
 - **Where compute runs.** STEP import and meshing run on the server in the worker container. Import is free. Meshing is metered at the same rate as solving.
 - **Data structure.** Project → simulations → runs. A run is a frozen snapshot of setup, mesh, solver input, log, results and cost. Meshes are reused across runs when mesh settings are unchanged.
 - **Accounts in Phase 0.** Every record has an owner. Simple local login with two or three seeded test users. No email, no password reset. On the live closed beta: Google sign-in for allowlisted Gmail addresses, managed by the admin (ADR-095); the local login stays for development and tests.
@@ -87,7 +87,7 @@ Product decisions for ClearFEA, from the interview of 2026-10-13, followed by a 
 7. A short user guide covers the main flow.
 8. Two or three outside engineers complete a provided tutorial case unaided.
 
-Since the hosted closed beta (ADR-095 item 12): items 1 and 4 are met on the live standard machine (16 GB) and item 8 by the invited colleagues on the live site. On 2026-10-21 Shubham removed the local laptop requirement: the gate no longer needs a run on an i5 10th-generation laptop, and item 1 is met by the UI runs in the development environment together with the same cases through the API on the live standard machine, with no run by hand in the live site's UI.
+Since the hosted closed beta (ADR-095 item 12): items 1 and 4 are met on the live standard machine (16 GB) and item 8 by the invited colleagues on the live site. On 2026-10-21 the maintainer removed the local laptop requirement: the gate no longer needs a run on an i5 10th-generation laptop, and item 1 is met by the UI runs in the development environment together with the same cases through the API on the live standard machine, with no run by hand in the live site's UI.
 
 Working tolerances, to be tuned from benchmark data: results within 5 percent of the FreeCAD run on a matching mesh; cost estimates within 30 percent of measured cost.
 
@@ -131,9 +131,8 @@ After the beta: team workspaces, user-defined acceptance checks in reports, brin
 ## Open items
 
 - Domain, GitHub organisation and trademark checks for the name. The closed beta runs at `clearfea.triyalabs.com` (ADR-095); the product's own domain is still open.
-- ~~Confirm Docker runs on the laptop.~~ Closed: Shubham ran it on Windows (WSL 2, Docker Desktop) on 2026-10-19, and the gate no longer needs a laptop (2026-10-21, ADR-095 item 12). The Claude Code cloud environment was confirmed in M0.1 (ADR-012).
+- ~~Confirm Docker runs on the laptop.~~ Closed: the maintainer ran it on Windows (WSL 2, Docker Desktop) on 2026-10-19, and the gate no longer needs a laptop (2026-10-21, ADR-095 item 12). The Claude Code cloud environment was confirmed in M0.1 (ADR-012).
 - Free storage quota, retention period, machine size list and rates: configuration values, set from benchmark and beta data.
-- Lawyer review of terms of service before real payments are taken.
 
 ---
 
@@ -267,7 +266,7 @@ The M1.1 spike (`worker/spikes/face_identity/`) ran the chain in `ARCHITECTURE.m
 Not covered, for later tasks: CalculiX's face numbering of C3D4 and C3D10 elements (the spike records Gmsh's local face index; M1.7 maps it and checks it against the CalculiX manual), multiple bodies and the tag renumbering that `fragment` causes (M4), and STEP files exported by commercial CAD systems (the test files were written by OpenCASCADE with the unit entity edited). Meshing was run single-threaded; the same input gave the same element count in separate processes and repeated runs, but the same shape declared in different units gave slightly different meshes (842 to 864 tetrahedra for the block), so a mesh is reproducible only for the same imported geometry. The spike uses numpy through `uv run --with`; adding it as a worker dependency is left to the task that first needs it in job code.
 
 ### ADR-024: The import job applies the STEP unit through OpenCASCADE's reading factor; jobs move files through per-job transfer routes
-2026-10-14 · Accepted (auto-approved under Shubham's standing M1 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-14 · Accepted (auto-approved under the maintainer's standing M1 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M1.2 turns ADR-023 into the `import` job, the geometry routes and the upload panel. Decisions it needed:
 
@@ -276,13 +275,13 @@ M1.2 turns ADR-023 into the `import` job, the geometry routes and the upload pan
 3. **Upload.** `POST /api/geometries?name=…` takes the file as the raw body with `Content-Type: application/octet-stream`, which a cross-site HTML form cannot send without a preflight the API never grants (the same protection as ADR-022's JSON rule). The alternative, a multipart form, would need a CSRF token. Files are limited to 100 MB, the Workers request-body limit; larger files will need direct-to-storage upload in Phase 1. The API checks only that the body starts with `ISO-10303-21`; everything else is the worker's job.
 4. **Transfers (ADR-005 in practice).** A claimed job now carries `params` and `transfers` (`name`, `direction`, `url`). In Phase 0 the URLs point at `GET`/`PUT /internal/jobs/:id/files/:name?worker=<id>`, which need the worker token, accept only the worker holding the job, and only the names its type defines (`apps/api/src/jobs/files.ts`). The worker sends its token only to the API's own `/internal/` URLs, so presigned storage URLs can replace these in Phase 1 without a worker change. Files are stored under `owners/<owner>/geometries/<id>/` as `model.step`, `topology.json` and `display.bin`. A succeeded import whose result does not match `ImportResult` or whose outputs are missing is recorded as a platform fault, so a geometry never becomes ready on outputs the viewer cannot read. Failed jobs may carry a `failureMessage` for the user next to the cause code.
 5. **Display mesh format.** Version 1 is `packages/spec/display-mesh.md`. Unlike the spike's file, each face owns its run of vertices, so the viewer can shade a face smoothly and keep a sharp edge between faces.
-6. **Gmsh in CI.** The fast tier now installs the system libraries the Gmsh wheel loads (the same list as `worker/Dockerfile`), because the import tests run Gmsh; Shubham approved this CI change in the M1.2 thread.
+6. **Gmsh in CI.** The fast tier now installs the system libraries the Gmsh wheel loads (the same list as `worker/Dockerfile`), because the import tests run Gmsh; the maintainer approved this CI change in the M1.2 thread.
 7. **Units table in the worker image.** The image copies `packages/spec/units.json` from a named build context (`--build-context spec=packages/spec`, `additional_contexts` in Compose), so the build context stays `worker/` and the table stays single.
 
 Not done here: a heartbeat timeout that fails a job whose worker died (an import whose worker crashes leaves its geometry `importing`), and running Gmsh in a child process so a crash on a malformed file cannot take the worker down. Both are worth doing before files from outside the project are imported.
 
 ### ADR-025: The viewer draws the display mesh as one three.js mesh coloured per face; a click toggles a face in the selection
-2026-10-15 · Accepted (auto-approved under Shubham's standing M1 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (auto-approved under the maintainer's standing M1 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M1.3 adds the viewer (`apps/web/src/layout/Viewer.tsx`, `apps/web/src/viewer/`). Choices it needed:
 
@@ -293,7 +292,7 @@ M1.3 adds the viewer (`apps/web/src/layout/Viewer.tsx`, `apps/web/src/viewer/`).
 5. **No WebGL in the tests.** jsdom has none, so component tests replace `ModelView` with a recording stand-in and drive hover and pick through its callbacks; the three.js code itself was checked with `make dev` and headless Chromium (SwiftShader) on the M1.1 bracket and flanged pipe. A browser that cannot create a WebGL context gets a plain message saying to turn on hardware acceleration.
 
 ### ADR-026: SimulationSpec v1 is a draft-friendly document with inline materials; a used geometry's unit is locked
-2026-10-15 · Accepted (auto-approved under Shubham's standing M1 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (auto-approved under the maintainer's standing M1 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M1.4 defines `SimulationSpec` version 1 (`packages/spec/schemas/simulation.schema.json`) and the routes that store it. Choices it needed:
 
@@ -308,7 +307,7 @@ M1.4 defines `SimulationSpec` version 1 (`packages/spec/schemas/simulation.schem
 Not done here: a Python counterpart of `checkSimulationSpec` (the Pydantic model checks the shape; the deck generator, M1.7, converts units through `units.py`, which refuses a unit of the wrong kind, and should also refuse repeated faces, which Pydantic does not check), optimistic concurrency on saves, renaming and deleting simulations, and projects.
 
 ### ADR-027: The setup tree marks each item from the spec; panels save the whole spec shortly after each edit
-2026-10-15 · Accepted (auto-approved under Shubham's standing M1 instruction; reviewed and accepted by Shubham on 2026-10-16). Item 3 replaced by ADR-204 (M19.12b, 2026-12-11): a panel's edits are a draft until Enter, moving on, Generate or Run stores them.
+2026-10-15 · Accepted (auto-approved under the maintainer's standing M1 instruction; reviewed and accepted by the maintainer on 2026-10-16). Item 3 replaced by ADR-204 (M19.12b, 2026-12-11): a panel's edits are a draft until Enter, moving on, Generate or Run stores them.
 
 M1.5 adds the simulation tree and the settings panels for a material, a fixed support and a pressure (`apps/web/src/layout/SimulationTree.tsx`, `apps/web/src/setup/`). Choices it needed:
 
@@ -321,7 +320,7 @@ M1.5 adds the simulation tree and the settings panels for a material, a fixed su
 
 
 ### ADR-028: The mesh job meshes the confirmed geometry with second-order tetrahedra of one global size and writes its own mesh file
-2026-10-15 · Accepted (auto-approved under Shubham's standing M1 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (auto-approved under the maintainer's standing M1 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M1.6 adds the `mesh` job (`worker/clearfea_worker/meshing/`), the `meshes` table and routes, and the Mesh item of the setup tree. Choices it needed:
 
@@ -334,7 +333,7 @@ M1.6 adds the `mesh` job (`worker/clearfea_worker/meshing/`), the `meshes` table
 7. **Showing it.** The tree gains a Mesh row: incomplete until a size is entered and a mesh exists for that size, incomplete while meshing, error with the reason when meshing failed. The panel offers the geometry's own unit first. While the Mesh row is open and the latest mesh is ready, the viewer draws the mesh surface with every element edge and "Mesh: N elements, M nodes"; switching between geometry and mesh keeps the camera. Meshing is not metered until M1.11 and cannot be cancelled yet.
 
 ### ADR-029: The deck generator writes one deterministic CalculiX deck from the spec and the mesh file
-2026-10-15 · Accepted (auto-approved under Shubham's standing M1 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (auto-approved under the maintainer's standing M1 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M1.7 adds the deck generator (`worker/clearfea_worker/deck/`), a pure function `generate_deck(spec, mesh) -> str` from a `SimulationSpec` and a `mesh.bin` (ADR-028). Choices it needed:
 
@@ -347,7 +346,7 @@ M1.7 adds the deck generator (`worker/clearfea_worker/deck/`), a pure function `
 
 
 ### ADR-030: The solve job runs CalculiX as a supervised child process, streams its console log with the heartbeats, and reads nodal results from the ASCII `.frd`
-2026-10-15 · Accepted (auto-approved under Shubham's standing M1 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (auto-approved under the maintainer's standing M1 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M1.8 adds runs, the `solve` job, the solver log and the result reader (`worker/clearfea_worker/results/`, physics-critical). Choices it needed:
 
@@ -361,7 +360,7 @@ M1.8 adds runs, the `solve` job, the solver log and the result reader (`worker/c
 Not done here: a heartbeat-timeout sweep for jobs whose worker died (a run whose worker is lost stays `solving`, and blocks the next run of that simulation), a time limit on the solver, and the solver's thread count and memory limit per machine size (M1.11, M2.11).
 
 ### ADR-031: The solve job writes the mesh surface and per-vertex result fields for the viewer, which draws nine banded contours with an auto-scaled deformed shape
-2026-10-15 · Accepted (auto-approved under Shubham's standing M1 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (auto-approved under the maintainer's standing M1 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M1.9 adds the viewer's result files (`worker/clearfea_worker/results/surface.py`, physics-critical) and the result view. Choices it needed:
 
@@ -374,7 +373,7 @@ M1.9 adds the viewer's result files (`worker/clearfea_worker/results/surface.py`
 Checked with the solver: `worker/spikes/solve_check/` now also writes and reads back the viewer files on the cantilever (surface area equal to the bar's, every triangle facing outwards, largest surface displacement and von Mises equal to the summary's within float32 precision), 13 of 13 checks.
 
 ### ADR-032: A run records the versions that produced it and the files its job stored; the deck and log are served as plain text to view or download
-2026-10-15 · Accepted (auto-approved under Shubham's standing M1 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (auto-approved under the maintainer's standing M1 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M1.10 completes the run record (ARCHITECTURE section 4: spec, mesh, deck, versions) and makes the solver input and log viewable and downloadable (DECISIONS "Solver input"). Choices it needed:
 
@@ -389,7 +388,7 @@ M1.10 completes the run record (ARCHITECTURE section 4: spec, mesh, deck, versio
 ### ADR-033: Jobs are metered by the worker's handler time, billed per started second at the rate fixed when queued, and charged in whole micro-credits in the same batch that completes them
 
 *Changed 2026-12-09 by ADR-168 and ADR-169 (M18.4): the ledger counts whole seconds, not micro-credits at a rate; the rules of who counts what are kept in `billing/usage.ts`.*
-2026-10-15 · Accepted (auto-approved under Shubham's standing M1 instruction; reviewed and accepted by Shubham on 2026-10-16). ADR-085 settles item 6: a cancelled job is charged the time it used.
+2026-10-15 · Accepted (auto-approved under the maintainer's standing M1 instruction; reviewed and accepted by the maintainer on 2026-10-16). ADR-085 settles item 6: a cancelled job is charged the time it used.
 
 M1.11 adds metering and the ledger (ARCHITECTURE section 6, "Metering"; DECISIONS "Unit of charge" and "Phase 0 wallet"). Choices it needed:
 
@@ -403,7 +402,7 @@ M1.11 adds metering and the ledger (ARCHITECTURE section 6, "Metering"; DECISION
 8. **The run shows its machine and cost.** `RunView.machine` (size and rate, from the solve job) and `RunView.cost` (billed seconds, amount, whether charged; null while solving) are read from the run's job, whose metering columns are written once when it ends. The Run panel's run record shows both; runs from before M1.11 say they were not metered. The mesh job's charge is in the ledger but not shown in the Mesh panel until the wallet page (M8.1).
 
 ### ADR-034: Pre-run validation is one pure function in `packages/spec`, enforced by the API before a job is queued and shown as a list under the Run button
-2026-10-15 · Accepted (auto-approved under Shubham's standing M1 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (auto-approved under the maintainer's standing M1 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M1.12 adds pre-run validation (ARCHITECTURE section 8; DECISIONS "Pre-run checks"). Choices it needed:
 
@@ -414,7 +413,7 @@ M1.12 adds pre-run validation (ARCHITECTURE section 8; DECISIONS "Pre-run checks
 5. **The list sits under the Run button.** While anything stops a run, the Run button is disabled and "Before the simulation can run:" lists every reason (not only the first). Each line that belongs to a tree item is a link-styled button that opens that item (a body without a material opens Materials). The tree marks and the list agree: every setup item's mark is complete exactly when the list is empty, which a web unit test checks over a set of setups.
 
 ### ADR-035: `make verify` runs each case through a fresh API and worker and reads its results from the run's viewer files
-2026-10-15 · Accepted (auto-approved under Shubham's standing M1 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (auto-approved under the maintainer's standing M1 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M1.13 adds the verification harness and the first two cases (docs/VERIFICATION.md, "Verification cases"). Choices it needed:
 
@@ -430,7 +429,7 @@ M1.13 adds the verification harness and the first two cases (docs/VERIFICATION.m
 10. **Deck numbers fit CalculiX's fields.** V-01 found that CalculiX 2.21 reads at most 20 characters of a number and silently drops the rest: `1.234567890123456e-16` is read as 0.1234. The deck generator now rounds a number whose shortest text is longer to as many significant digits as fit (at least 13). Existing deck snapshots are unchanged.
 
 ### ADR-036: `make e2e` runs Playwright against a fresh API, worker and dev server, and picks faces through the pointer
-2026-10-15 · Accepted (auto-approved under Shubham's standing M1 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (auto-approved under the maintainer's standing M1 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M1.14 adds the first browser end-to-end test, E-01 (docs/VERIFICATION.md, "Browser end-to-end tests"). Choices it needed:
 
@@ -442,7 +441,7 @@ M1.14 adds the first browser end-to-end test, E-01 (docs/VERIFICATION.md, "Brows
 6. **The nightly workflow is unchanged.** Running `make e2e` there needs Docker, the worker image and Playwright's browser in CI, a change to the CI configuration that the maintainer decides (as for `make verify`, ADR-035 item 9).
 
 ### ADR-037: `make verify` and `make e2e` run in CI at the end of each milestone, not nightly
-2026-10-15 · Accepted (Shubham chose phase-end runs over nightly on 2026-10-15; details reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (the maintainer chose phase-end runs over nightly on 2026-10-15; details reviewed and accepted by the maintainer on 2026-10-16)
 
 ADR-035 and ADR-036 left running the verification cases and the browser tests in CI to the maintainer. He chose to run them at the end of each milestone (M1, M2, M3 and so on) rather than every night. Choices this needed:
 
@@ -454,7 +453,7 @@ ADR-035 and ADR-036 left running the verification cases and the browser tests in
 6. **Three fixes the first CI runs needed.** `infra/verify.sh` now creates a `VERIFY_OUT` folder that does not exist yet, as `e2e.sh` already did. `infra/e2e.sh` starts Vite on `127.0.0.1` explicitly, because on the runner `localhost` resolves to `::1` and the script's readiness check on `127.0.0.1` never got an answer. The workflow sets `BUILDX_BAKE_ENTITLEMENTS_FS=0`, because the runner's `buildx bake` refuses to read the empty default CA secret (`/dev/null`) without a filesystem entitlement; `make dev` and the compose file are unchanged.
 
 ### ADR-038: `units.json` version 2 with the M2 kinds and three unit systems; one project per user holds the system; one shared quantity input
-2026-10-15 · Accepted (under Shubham's standing M2 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (under the maintainer's standing M2 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M2.1 completes the units table, adds the project's default unit system ("Per-field unit choice with a project default", DECISIONS product table) and the shared quantity input (ARCHITECTURE section 9). Choices it needed:
 
@@ -466,7 +465,7 @@ M2.1 completes the units table, adds the project's default unit system ("Per-fie
 6. **The choice sits under the simulation tree.** "Unit system" is a list at the bottom of the tree pane, with a line saying it sets the units offered first and used for results and that values keep the unit they were entered in. The change shows at once and is put back, with the API's reason, if the API refuses it. The viewer's hover line now gives the face area in the system's area unit, which ADR-025 left for M2.1.
 
 ### ADR-039: Prescribed displacement and frictionless support as per-node constraints; rigid-body check; reactions shared per node
-2026-10-15 · Accepted (under Shubham's standing M2 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (under the maintainer's standing M2 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M2.2 adds the prescribed displacement and the frictionless (symmetry) support (DECISIONS product table, planar faces only). Choices it needed:
 
@@ -480,7 +479,7 @@ M2.2 adds the prescribed displacement and the frictionless (symmetry) support (D
 
 
 ### ADR-040: Force as a uniform traction, gravity and centrifugal load as CalculiX body loads, applied loads taken out of reactions
-2026-10-15 · Accepted (under Shubham's standing M2 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (under the maintainer's standing M2 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M2.3 adds the force on a face, gravity and the centrifugal load (DECISIONS product table). Choices it needed:
 
@@ -492,7 +491,7 @@ M2.3 adds the force on a face, gravity and the centrifugal load (DECISIONS produ
 6. **Verification.** V-10 (column standing on a fixed base under its own weight, in inches with lb/in³ and g) checks the base reaction against the weight, the mid-height stress ρgh/2 and the top's shortening. V-06 (a quarter of a thin ring on three symmetry planes at 10,000 rpm) checks the hoop stress and radial growth on both faces against the plane stress rotating disc, and each cut's reaction against the hoop force ρω²t(b³ − a³)/3. V-02's end load becomes a force on the patch, as VERIFICATION.md planned; its results do not change, and it gains a check of the clamp's reaction. The harness adds forces and body loads (from the volume and first moment the run's surface encloses) to the applied total it balances reactions against.
 
 ### ADR-041: Remote force and moment as the statically equivalent linear traction on the faces, written as nodal loads
-2026-10-15 · Accepted (under Shubham's standing M2 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (under the maintainer's standing M2 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M2.4 adds the remote force and moment (DECISIONS product table). Choices it needed:
 
@@ -503,7 +502,7 @@ M2.4 adds the remote force and moment (DECISIONS product table). Choices it need
 5. **Verification.** V-04 (a round stub clamped at one end, an axial force through a point 10 mm off its axis plus a torque and a bending moment, in cm, kN, lbf, N·m and lbf·in) checks von Mises on top, underneath and on the side along the middle against Saint-Venant extension, bending and torsion, which together pin the force, the moment and the point's lever, and the clamp's reaction against the force. `worker/spikes/load_check` solves a column loaded through a point off to the side and above it and checks, node by node, that the base reaction balances the force and, about the point, the moment, and that the axial stress at mid-height follows beam theory.
 
 ### ADR-042: Hydrostatic pressure from a fluid density, gravity and a free-surface point, written as nodal loads
-2026-10-15 · Accepted (under Shubham's standing M2 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (under the maintainer's standing M2 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M2.5 adds hydrostatic pressure (DECISIONS product table; PLAN: fluid density, free-surface level, direction). Choices it needed:
 
@@ -514,7 +513,7 @@ M2.5 adds hydrostatic pressure (DECISIONS product table; PLAN: fluid density, fr
 5. **Verification.** V-05 (a strip of tank wall clamped at its base, water up to 100 mm below its top, ν = 0 so it is a cantilever beam; in GPa, g/cm³, ft/s², g, m/s², in, m and cm) checks the base reaction against ρ g b H²/2, the bending stress at two heights against the cubic moment ρ g b (H − z)³/6 and the top deflection. The harness's balance check integrates the pressure exactly over each surface triangle's wet part. `worker/spikes/load_check` checks a sunk column (nodal loads equal Archimedes' buoyancy with no moment, and the base reaction balances them although the held base is wet) and a column wet on one side.
 
 ### ADR-043: Elastic support as normal-only grounded springs per node, its reaction from displacements
-2026-10-15 · Accepted (under Shubham's standing M2 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (under the maintainer's standing M2 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M2.6 adds the elastic support (DECISIONS product table: "elastic (spring) support"; ARCHITECTURE section 7: grounded springs per node weighted by nodal area). Choices it needed:
 
@@ -527,7 +526,7 @@ M2.6 adds the elastic support (DECISIONS product table: "elastic (spring) suppor
 7. **Verification.** V-07 (a 100 × 60 × 40 mm block on a foundation of 2,000 lbf/in³ with two symmetry planes, pressed by 6 kN) checks settlement F/(kA), top displacement, uniform stress and the foundation reaction to 0.1 percent; new V-25 (V-09's quarter tube in a stiff sleeve, k = 5 × 10¹¹ N/m³) checks the curved case against Lamé with σr(b) = −k u(b), including springs at nodes held through local axes. `worker/spikes/support_check` adds a turned bar pressed into a foundation on a leaning face (every node's displacement and stress exact, the support's reaction p·A along the normal) and the refusal of an elastic support alone on one face.
 
 ### ADR-044: Uniform temperature change as initial and final nodal temperatures, expansion per material
-2026-10-15 · Accepted (under Shubham's standing M2 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (under the maintainer's standing M2 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M2.7 adds the uniform temperature change (DECISIONS product table; ARCHITECTURE section 7: initial and final temperature fields). Choices it needed:
 
@@ -538,7 +537,7 @@ M2.7 adds the uniform temperature change (DECISIONS product table; ARCHITECTURE 
 5. **Verification.** V-08 (a 200 × 20 × 10 mm bar between frictionless ends with two symmetry planes, warmed by 90 °F, steel in ksi and µin/(in·°F)) checks von Mises EαΔT, both end reactions ±EαΔT·A, which show the compression's sign, and the sideways growth (1 + ν)αΔT to 0.1 percent. `worker/spikes/load_check` adds a bar warmed freely on three planes (every node moves αΔT·x, no stress, no reaction) and the same bar held at both ends (−EαΔT along x and nothing else at every node, the end reactions, the sideways growth).
 
 ### ADR-045: Local mesh sizes as Gmsh distance fields growing at 20 percent, a free element order, and a quality summary per mesh
-2026-10-15 · Accepted (under Shubham's standing M2 instruction; reviewed and accepted by Shubham on 2026-10-15 in the M2.8 thread)
+2026-10-15 · Accepted (under the maintainer's standing M2 instruction; reviewed and accepted by the maintainer on 2026-10-15 in the M2.8 thread)
 
 M2.8 adds local mesh sizes on faces, edges and bodies, the element order choice and the mesh quality summary (DECISIONS product table, "Meshing"). Choices it needed:
 
@@ -553,7 +552,7 @@ M2.8 adds local mesh sizes on faces, edges and bodies, the element order choice 
 9. **Verification.** V-03, a plate with a hole (d/W = 0.1, ν = 0) on three symmetry planes with a 0.5 mm local size on the hole (0.25 mm full tier) against a 5 mm global size, checks the peak stress against Ktg = 3.025 (Howland; Peterson's fit) and the far-field stress. V-26 is V-24's kind of bar under a force with four-node tetrahedra, exact to 0.1 percent.
 
 ### ADR-046: A material library of 24 metals copied as printed from MIL-HDBK-5G, and users' own materials kept per user
-2026-10-15 · Accepted (under Shubham's standing M2 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (under the maintainer's standing M2 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M2.9 adds the generic material library and custom materials saved per user (DECISIONS product table, "Materials"). Choices it needed:
 
@@ -566,7 +565,7 @@ M2.9 adds the generic material library and custom materials saved per user (DECI
 7. **Setup.** The Materials panel has "Add an empty material" and below it a material list (your materials first, then the library) showing the chosen material's values in the project's units with the values as given, and its source; "Add this material" copies it, and a saved material can be deleted there. A material's panel shows "Values from …" and has "Save to my materials".
 
 ### ADR-047: Meshes reused by a SHA-256 settings hash of geometry, scaling and mesh settings, shared across a user's simulations
-2026-10-15 · Accepted (under Shubham's standing M2 instruction; reviewed and accepted by Shubham on 2026-10-16)
+2026-10-15 · Accepted (under the maintainer's standing M2 instruction; reviewed and accepted by the maintainer on 2026-10-16)
 
 M2.10 makes meshes reusable across runs when the mesh settings are unchanged (DECISIONS data structure). Choices it needed:
 
@@ -580,7 +579,7 @@ M2.10 makes meshes reusable across runs when the mesh settings are unchanged (DE
 
 
 ### ADR-048: The production solver stays the packaged CalculiX 2.21-1 with single-threaded SPOOLES; iterative solvers are not used for runs; PaStiX is measured but not adopted yet
-2026-10-15 · Accepted (under Shubham's standing M2 instruction; reviewed and accepted by Shubham on 2026-10-16). Item 7 updated the same day with PaStiX's results (his choice (a)); adopting PaStiX is parked as its own task after M2 (his choice), and the 2-million-element target is still open. Items 2, 4 and 7 were superseded by ADR-063: PaStiX is now the default, the iterative solvers are options with a warning, and the 2-million-element target is dropped.
+2026-10-15 · Accepted (under the maintainer's standing M2 instruction; reviewed and accepted by the maintainer on 2026-10-16). Item 7 updated the same day with PaStiX's results (his choice (a)); adopting PaStiX is parked as its own task after M2 (his choice), and the 2-million-element target is still open. Items 2, 4 and 7 were superseded by ADR-063: PaStiX is now the default, the iterative solvers are options with a warning, and the 2-million-element target is dropped.
 
 M2.11 benchmarks CalculiX's equation solvers for the production build (ADR-010). Script, raw data and method: `worker/benchmarks/solver/` (`results.json` is what M2.12 fits). Measured in the Claude Code sandbox: 4 cores (Intel Xeon, 2.8 GHz), 15.7 GiB RAM, 13.4 GiB memory limit for the process group. Model: a 100 × 100 × 50 mm steel block held at one end and pressed at the other, second-order tetrahedra, meshes and decks made by the worker's own mesher and deck generator. Choices it needed:
 
@@ -603,7 +602,7 @@ M2.11 benchmarks CalculiX's equation solvers for the production build (ADR-010).
 4. **No iterative solver for runs, for now.** CalculiX stops both at a relative residual of 1e-4, fixed in its source (`preiter.c`) with no keyword to change it. Run on all 13 verification cases (coarse tier, local experiment), iterative Cholesky failed 6 and iterative scaling 2, by 0.11 to 0.45 percent against the 0.1 percent checks, worst with prescribed displacements (V-24) and constrained thermal expansion (V-08). They are 4 to 15 times faster than single-threaded SPOOLES from 25,000 to 145,000 elements and need a sixth to a twelfth of the memory, but using them would make large runs less exact than the cases verify, which needs the maintainer (item 7). ARCHITECTURE's "solver choice by model size" therefore stays planned, not built.
 5. **Threads elsewhere stay off for now.** Matrix set-up and stresses could use `OMP_NUM_THREADS` safely as far as tested, but they are a small part of a SPOOLES run; whether and how many is M2.12's choice per machine size (ADR-033 item 5), with this benchmark's data.
 6. **The deck generator can name a solver.** `generate_deck(spec, mesh, solver=...)` writes `*STATIC, SOLVER=<name>` for SPOOLES, PASTIX, ITERATIVE SCALING or ITERATIVE CHOLESKY, so the benchmark solves the same deck with each and the generator stays the only writer of `.inp` content. Runs pass no name, so every deck and snapshot is unchanged and the build's default (SPOOLES) solves it.
-7. **Open: PaStiX and the 2-million-element target.** With SPOOLES and the iterative solvers no solver met both the verification tolerances and the target: SPOOLES runs out of memory an order of magnitude short of it, and the iterative solvers are 0.1 to 0.5 percent off. CalculiX 2.21's PaStiX interface needs the CalculiX fork of PaStiX (it sets `IPARM_REUSE_LU`, which upstream PaStiX 6.4 lacks), at github.com/Dhondtguido/PaStiX4CalculiX. That host first looked refused; Shubham chose to unblock it (option a), and it turned out reachable over git (only plain HTTPS downloads from it are refused). Built in the sandbox as `worker/benchmarks/solver/README.md` describes (fork `d6b493b`, PaRSEC tag `pastix-6.0.2`, 32-bit integers, a small build-only patch) and benchmarked with the same script:
+7. **Open: PaStiX and the 2-million-element target.** With SPOOLES and the iterative solvers no solver met both the verification tolerances and the target: SPOOLES runs out of memory an order of magnitude short of it, and the iterative solvers are 0.1 to 0.5 percent off. CalculiX 2.21's PaStiX interface needs the CalculiX fork of PaStiX (it sets `IPARM_REUSE_LU`, which upstream PaStiX 6.4 lacks), at github.com/Dhondtguido/PaStiX4CalculiX. That host first looked refused; the maintainer chose to unblock it (option a), and it turned out reachable over git (only plain HTTPS downloads from it are refused). Built in the sandbox as `worker/benchmarks/solver/README.md` describes (fork `d6b493b`, PaRSEC tag `pastix-6.0.2`, 32-bit integers, a small build-only patch) and benchmarked with the same script:
 
    | Elements (nodes) | SPOOLES, 1 thread | PaStiX, 4 threads |
    | --- | --- | --- |
@@ -613,11 +612,11 @@ M2.11 benchmarks CalculiX's equation solvers for the production build (ADR-010).
    | 145,471 (207,025) | 1,273 s, 8.8 GiB | 218 s, 11.1 GiB |
    | 235,197 (331,105) | not tried | crashed (SIGSEGV) after 51 s |
 
-   PaStiX's answers equal SPOOLES's on every mesh, `make verify` with it as the worker's `ccx` passed 116 of 116 checks in all 13 cases, and unlike threaded SPOOLES its threaded solves repeat to about 1e-12. It is 4 to 6 times faster for about 1.25 times the memory (its double-precision mode needs nearly twice the memory and was dropped), so it does not reach larger models on the same machine. The crash at 331,000 nodes is most likely 32-bit integer overflow; CalculiX's recipe builds PaStiX with 64-bit integers, which also needs 64-bit-integer SPOOLES, ARPACK, Scotch and BLAS, and was not tried. The fork also needs CUDA's runtime libraries to link even without a GPU (about 650 MB in the image). Extrapolating the measured memory (about nodes^1.3, inferred, not measured), a direct solve of the 2-million-element block needs roughly 180 to 220 GiB with either solver. So the production build stays the packaged one (ADR-015) and the maintainer decides: (a) adopt PaStiX as its own task, a 64-bit-integer build in the worker image as a pinned version bump with a full verification run, for speed only; (b) keep SPOOLES alone. Shubham chose (a) for later (2026-10-15): it is parked in `docs/PROGRESS.md` as its own task after M2, and runs stay on SPOOLES until then. Separately, the 2-million-element target needs either machine sizes with about 200 GiB of memory or an iterative solver above the direct solvers' reach with its accuracy shown to the user.
+   PaStiX's answers equal SPOOLES's on every mesh, `make verify` with it as the worker's `ccx` passed 116 of 116 checks in all 13 cases, and unlike threaded SPOOLES its threaded solves repeat to about 1e-12. It is 4 to 6 times faster for about 1.25 times the memory (its double-precision mode needs nearly twice the memory and was dropped), so it does not reach larger models on the same machine. The crash at 331,000 nodes is most likely 32-bit integer overflow; CalculiX's recipe builds PaStiX with 64-bit integers, which also needs 64-bit-integer SPOOLES, ARPACK, Scotch and BLAS, and was not tried. The fork also needs CUDA's runtime libraries to link even without a GPU (about 650 MB in the image). Extrapolating the measured memory (about nodes^1.3, inferred, not measured), a direct solve of the 2-million-element block needs roughly 180 to 220 GiB with either solver. So the production build stays the packaged one (ADR-015) and the maintainer decides: (a) adopt PaStiX as its own task, a 64-bit-integer build in the worker image as a pinned version bump with a full verification run, for speed only; (b) keep SPOOLES alone. The maintainer chose (a) for later (2026-10-15): it is parked in `docs/PROGRESS.md` as its own task after M2, and runs stay on SPOOLES until then. Separately, the 2-million-element target needs either machine sizes with about 200 GiB of memory or an iterative solver above the direct solvers' reach with its accuracy shown to the user.
 
 
 ### ADR-049: Estimator v1 is two power laws in the node count, fitted to timed solve jobs; machine sizes are listed by memory and recommended by memory alone
-2026-10-15 · Accepted (under Shubham's standing M2 instruction; reviewed and accepted by Shubham on 2026-10-16). ADR-063 refitted it per solver (estimator version 2) and replaced item 8; ADR-081 fits the job time per element order (version 5).
+2026-10-15 · Accepted (under the maintainer's standing M2 instruction; reviewed and accepted by the maintainer on 2026-10-16). ADR-063 refitted it per solver (estimator version 2) and replaced item 8; ADR-081 fits the job time per element order (version 5).
 
 M2.12 adds the estimate before a run and the machine-size recommendation that DECISIONS asks for (Estimate, Size recommendation) and ARCHITECTURE describes (Estimator). Choices it needed:
 
@@ -631,7 +630,7 @@ M2.12 adds the estimate before a run and the machine-size recommendation that DE
 8. **The laptop tier.** DECISIONS' Model size row says the laptop tier is about 300,000 to 500,000 elements with the direct solver. This estimator, like ADR-048, puts a 16 GB machine at about 170,000 stocky second-order elements with SPOOLES. The row is not changed here. PaStiX (ADR-048 item 7) would not move it: it is faster but needs about 1.25 times SPOOLES's memory, and when it is adopted the estimator is refitted for it.
 
 ### ADR-050: Stress components, principal stresses and total strain components as new viewer fields; CalculiX's tensor shear strains
-2026-10-16 · Accepted (under Shubham's standing M3 instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing M3 instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M3.1 adds principal stresses and the stress and strain components to the results (DECISIONS product table, Results row; ARCHITECTURE section 7, results pipeline steps 1 and 2). Choices it needed:
 
@@ -644,7 +643,7 @@ M3.1 adds principal stresses and the stress and strain components to the results
 7. **Verification.** The harness gains the quantities `stress.<c>`, `principal.<k>` and `strain.<c>`, read from the run's `fields.bin` like the rest. New checks: V-24 (σxx and σ1 = Eε, εxx = δ/L, εyy = −νδ/L, 0.1 percent), V-08 (σxx and σ3 = −EαΔT, total strain (1 + ν)αΔT across the width and thickness, 0.1 percent; a total strain of zero along the held length is not checked because a relative tolerance needs a reference other than zero) and V-01 (Lamé: σ1 hoop at the bore and the outside, τxy = (σr − σθ)/2 and εxy = τxy (1 + ν)/E at 45 degrees on the bore, with V-01's stress tolerances). V-01's σ3 = −p at the bore was tried and left out: the extrapolated nodal radial stress there, where it changes fastest, read 4.9 percent (coarse) and 1.7 percent (full) short, converging, so it would need a tolerance too wide to mean anything; V-08 checks σ3 instead. `worker/spikes/solve_check` adds the total strain and principal stresses of the ν = 0 bar at every node and checks that the new viewer fields carry the reader's nodal values.
 
 ### ADR-051: Reactions from every held node with every applied load taken out; moments about each support's centroid; load totals and a balance check in the result
-2026-10-16 · Accepted (under Shubham's standing M3 instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing M3 instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M3.2 adds reaction moments per support, applied-load totals and a balance check shown on every result (DECISIONS product table, Results and Report rows; ARCHITECTURE results pipeline step 5). Choices it needed:
 
@@ -657,7 +656,7 @@ M3.2 adds reaction moments per support, applied-load totals and a balance check 
 7. **Verification.** The harness gains the quantities `moment.x`, `moment.y` and `moment.z` (a support's reaction moment about its centroid) and an automatic row on every case: the run's own balance check, force and moment, within the 0.1 percent of the existing balance row (which stays, as an independent check from the surface triangles). V-04 checks the clamp's torque −120 N·m and bending moment −127.79 N·m (the remote point's lever included) to 0.1 percent. `worker/spikes/solve_check` checks the cantilever clamp's whole load, its moment W L/2 about the clamped face's centre and the balance to 1e-6; `spikes/load_check` adds the pressed ring; `spikes/deck_check` sums the per-node reactions.
 
 ### ADR-052: Min/max markers on the surface the legend covers; a probe reads the nearest surface node's own value
-2026-10-16 · Accepted (under Shubham's standing M3 instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing M3 instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M3.3 adds min/max markers and a probe at a picked point to the result view (DECISIONS product table, Results row; ARCHITECTURE section 9, Viewer). Choices it needed:
 
@@ -668,7 +667,7 @@ M3.3 adds min/max markers and a probe at a picked point to the result view (DECI
 5. **Verification.** Unit tests (`resultFields.test.ts`, `Viewer.test.tsx`) cover the helpers, the marker texts per quantity and the probe list. E-01 adds a step: the markers show, a click on the block's top face lists a probe whose position has z = 10 mm and whose value lies between the markers' (screenshot `e01-probe.png`). No physics-critical module changed; values are read as before.
 
 ### ADR-053: Cut planes are cut in the browser from the run's mesh and its values at every node, fetched a field at a time; no server-side slice at any size
-2026-10-16 · Accepted (under Shubham's standing M3 instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing M3 instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M3.4 adds cut planes to the result view (DECISIONS product table, Results row; Model size row: the viewer shows the outer surface and cut planes) and settles the open question in ARCHITECTURE section 7 of how large models are cut. Choices it needed:
 
@@ -691,7 +690,7 @@ M3.4 adds cut planes to the result view (DECISIONS product table, Results row; M
 7. **Verification.** Unit tests cover reading `mesh.bin`, the section's area and orientation for planes through nodes, between nodes and slanted, linear fields drawn exactly, the mid-edge nodes' part, the deformed placement, the viewer's panel, legend and markers with a cut, and the API's whole and per-field replies. The worker writes `nodes.bin` (physics-critical: `worker/clearfea_worker/results/surface.py`); `spikes/solve_check` checks it holds every field at every node of the cantilever to float32 precision. The harness gains checks inside the body (`inside: true`, the mean over the mesh nodes in a box, from `mesh.bin` and `nodes.bin`) and, for a case with one, an automatic check that every field served on its own equals the whole file; V-10 checks σz inside the column at a quarter of its height, off the middle so that values on the wrong nodes would show. E-01 cuts the block across x and y (`e01-cut.png`, `e01-cut-y.png`).
 
 ### ADR-054: Safety factor against yield as yield strength over von Mises at every node, capped at 15; library yield strengths are MIL-HDBK-5G's Fty for one named product
-2026-10-16 · Accepted (under Shubham's standing M3 instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing M3 instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M3.5 adds the safety factor against yield to the results (DECISIONS product table, Results row and Materials row: "yield strength for the safety-factor plot"; ARCHITECTURE results pipeline step 2). Choices it needed:
 
@@ -705,7 +704,7 @@ M3.5 adds the safety factor against yield to the results (DECISIONS product tabl
 8. **Verification.** V-24 checks Sy / σ = 36 / 14.5 along the bar's side to 0.1 percent (harness quantity `safetyFactor`); worker unit tests cover the field, the cap, the smallest factor at the largest von Mises stress, the shared-node rule and the no-yield case; viewer tests the reversed bands, the unitless legend and markers and the messages; E-01 enters a 250 MPa yield strength and checks the smallest factor's marker against 250 MPa over the largest von Mises marker (screenshot `e01-safety.png`).
 
 ### ADR-055: Hidden bodies are a viewer setting by face; saved views belong to the simulation and keep camera, hidden bodies and the result display
-2026-10-16 · Accepted (under Shubham's standing M3 instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing M3 instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M3.6 adds hide/show bodies and saved views (DECISIONS product table, Results row "hide/show bodies"; Report row "user selects sections and saved views", for M7). Choices it needed:
 
@@ -718,7 +717,7 @@ M3.6 adds hide/show bodies and saved views (DECISIONS product table, Results row
 7. **Verification.** Display only: no deck, solver or result-reading change, and no physics-critical module touched. API tests cover saving, replacing, listing, refusals and owner scoping; viewer tests cover hiding by face, the shared-face rule, the legend and markers over the bodies shown, the section without hidden bodies, and saving, applying and deleting views; E-01 saves a view on the cut σ1 result, changes the display, and brings it back.
 
 ### ADR-056: Result display units are picked per kind in the Run panel, over the unit system; a per-user browser setting, not stored with views or runs
-2026-10-16 · Accepted (under Shubham's standing M3 instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing M3 instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M3.7 adds display-unit switching for results without a rerun (DECISIONS product table, Units row "Display units switchable without rerunning"). ADR-038 item 5 already made results follow the project's unit system and left a separate choice in the result view to M3.7; ADR-050 item 5 left the strain unit (such as µε) to it. Choices it needed:
 
@@ -729,7 +728,7 @@ M3.7 adds display-unit switching for results without a rerun (DECISIONS product 
 5. **Verification.** Display only. Web tests cover the picks reaching the legend and the figures without a request to the API, their being kept after the page is opened again and cleared on request, µε strain, and a stored wrong unit ignored; E-01 switches stress to ksi and strain to µε and compares the marker with the MPa value.
 
 ### ADR-057: Results are exported in the browser from the run's stored files: node and reaction CSV in the units shown, the mesh and every field as a VTK XML file in SI
-2026-10-16 · Accepted (under Shubham's standing M3 instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing M3 instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M3.8 adds CSV and VTK export (DECISIONS product table, Results row "CSV and VTK export"; ADR-032 item 4 left a mesh export to it). Choices it needed:
 
@@ -742,7 +741,7 @@ M3.8 adds CSV and VTK export (DECISIONS product table, Results row "CSV and VTK 
 7. **Verification.** No physics-critical module is touched: the values are the stored ones, converted only through `convert.ts`. Web unit tests cover the columns, units and conversions of both CSV files, a field the run lacks, a mismatched node count, the VTK file read back by its own offsets, the node order and both element orders; a panel test covers a run without `nodes.bin`. E-01 downloads all three files: the node CSV has a row per node and its largest von Mises stress equals the panel's, the reactions CSV's support and load balance in z, and the VTK file names the run's node count.
 
 ### ADR-058: Bodies of an assembly are listed by their STEP part names, each with one material picked in a Bodies group
-2026-10-16 · Accepted (under Shubham's standing autodrive instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing autodrive instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M4.1 adds multi-body import with bodies listed and a material per body (PLAN M4.1; DECISIONS product table, Assemblies row "One material per body"). Choices it needed:
 
@@ -754,7 +753,7 @@ M4.1 adds multi-body import with bodies listed and a material per body (PLAN M4.
 6. **Not done here.** Whether every body is held or bonded before a run is M4.4; bodies that overlap rather than touch are not detected (M4.2's tolerance search is where that belongs). No physics-critical module is touched: the deck, units, loads and results are unchanged, and a multi-body model already ran through the deck generator (two-body snapshot, ADR-029).
 
 ### ADR-059: Bonds are found at import by sampling the display tessellation within a tolerance of 1e-4 of the model size, and reviewed in a Bonds group
-2026-10-16 · Accepted (under Shubham's standing autodrive instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing autodrive instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M4.2 adds bond detection between touching faces with a tolerance, a bond list with accept and remove, and highlighting in the viewer (PLAN M4.2; DECISIONS product table, Assemblies row: "touching faces auto-detected and tied. User reviews and can remove bonds"). Choices it needed:
 
@@ -767,7 +766,7 @@ M4.2 adds bond detection between touching faces with a tolerance, a bond list wi
 7. **Not done here.** Ties in the deck and per-body meshing are M4.3; reporting unbonded or unheld bodies before a run is M4.4. Overlapping (interfering) bodies are not bonded: their faces cross rather than lie on each other. No physics-critical module is touched: the deck, units, loads and results are unchanged.
 
 ### ADR-060: Bonds are tied with equations the deck generator writes, slave nodes following the closest point of the other face
-2026-10-16 · Accepted (under Shubham's standing autodrive instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing autodrive instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M4.3 adds per-body meshing and ties in the deck (PLAN M4.3; DECISIONS product table, Assemblies row: "Each body meshed separately; touching faces auto-detected and tied"). Choices it needed:
 
@@ -783,7 +782,7 @@ M4.3 adds per-body meshing and ties in the deck (PLAN M4.3; DECISIONS product ta
 10. **Not done here.** Reporting bodies that are not bonded or held before a run is M4.4; the rigid-body check (ADR-039) still looks at the whole model, which the ties now join.
 
 ### ADR-061: A body no support or bond reaches is refused before the run; the rigid-body check looks at each bonded group
-2026-10-16 · Accepted (under Shubham's standing autodrive instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing autodrive instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M4.4 reports unbonded or unrestrained bodies before a run (PLAN M4.4). Bodies of an assembly are meshed apart and share no nodes (ADR-058), so a body is held only by its own supports or by bonds to a held body; until now the rigid-body check (ADR-039) looked at the whole model, so a free body next to a held one passed and CalculiX solved a singular model. Choices it needed:
 
@@ -793,7 +792,7 @@ M4.4 reports unbonded or unrestrained bodies before a run (PLAN M4.4). Bodies of
 4. **Not checked.** A bond is taken to hold its two bodies together in every direction. A tie written over too few nodes to stop the bodies turning about one another (a bond whose nodes are almost all held, or all off the other face) is not found. Deck text and snapshots are unchanged: the check refuses setups, it writes nothing.
 
 ### ADR-062: The report's tied-interface note is stored once in packages/spec and chosen by the run's frozen bond list
-2026-10-16 · Accepted (under Shubham's standing autodrive instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing autodrive instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M4.5 adds report text noting reduced stress accuracy at tied interfaces, stored for M7 (PLAN M4.5; ARCHITECTURE risks: "Tied interfaces give poor stresses near bonds: stated in the report"). Choices it needed:
 
@@ -804,14 +803,14 @@ M4.5 adds report text noting reduced stress accuracy at tied interfaces, stored 
 5. **Not done.** The note is not tailored to the run's element order or element sizes, and it does not locate the bonded faces on the result; a figure per run would need its own measurement.
 
 ### ADR-063: PaStiX is the default equation solver, with SPOOLES and both iterative solvers as user options; runs are limited per solver and element order to what a 16 GB machine solves; the 2-million-element target is dropped
-2026-10-16 · Accepted (Shubham's decision of 2026-10-16, made before M4, including offering the iterative solvers with an accuracy warning and stopping the benchmark at 500,000 elements; the details below await his review of the pull request).
+2026-10-16 · Accepted (the maintainer's decision of 2026-10-16, made before M4, including offering the iterative solvers with an accuracy warning and stopping the benchmark at 500,000 elements; the details below await his review of the pull request).
 
-Shubham decided two things before M4: make PaStiX the default solver, with SPOOLES, iterative scaling and iterative Cholesky as options; and drop the 2-million-element target in favour of conservative element limits per solver, element order and node count that a 16 GB machine solves without crashing, leaving larger machines (on AWS) for later. This replaces ADR-048 items 2, 4 and 7 and ADR-049 item 8, and the DECISIONS Model size row and Phase 0 condition 4. Choices it needed:
+The maintainer decided two things before M4: make PaStiX the default solver, with SPOOLES, iterative scaling and iterative Cholesky as options; and drop the 2-million-element target in favour of conservative element limits per solver, element order and node count that a 16 GB machine solves without crashing, leaving larger machines (on AWS) for later. This replaces ADR-048 items 2, 4 and 7 and ADR-049 item 8, and the DECISIONS Model size row and Phase 0 condition 4. Choices it needed:
 
 1. **The build.** `worker/ccx/build.sh` builds CalculiX 2.21 from Ubuntu's `calculix-ccx` 2.21-1 source package (the same source and Debian patches as the packaged `ccx` before it) with `-DPASTIX`, linked to PaStiX4CalculiX at `d6b493b` (32-bit integers, mixed precision) with `worker/ccx/pastix4calculix.patch`, PaRSEC at tag `pastix-6.0.2` (shared, installed beside `ccx`), and Ubuntu's SPOOLES, ARPACK, Scotch and OpenBLAS. It runs in a build stage of the worker image; the runtime stage gets `ccx`, `libparsec.so.2` and the runtime libraries, CUDA's included (the fork includes CUDA headers unconditionally; no GPU is used). The patch over M2.11's also drops the code generator's `import imp`, so Python 3.12 builds it and no other Python is needed. The image grew to 2.06 GB on disk. All commits, the tag and the source package version are pinned; a change is its own pull request with a full verification run (CLAUDE.md).
 2. **Every deck names its solver.** `SimulationSpec` gains an optional `solver`: `pastix`, `spooles`, `iterative_cholesky` or `iterative_scaling`. Absent (specs saved before) means `pastix`; new specs start with it. The deck generator writes `*STATIC, SOLVER=<name>` on every deck, so the deck alone says what solved it; deck format 4. The API freezes the run's spec with its solver named, so runs made before this ADR, whose frozen spec has none, are known to have been solved with SPOOLES (the packaged build's default). The Run panel says which solver a run used.
 3. **One thread for everything.** The worker now also sets `OMP_NUM_THREADS=1`. Left unset, OpenMP started a thread per core inside PaStiX that spun against PaStiX's single worker: 8 to 14 s were lost even on a 3,000-element mesh, where the whole run then takes under 2 s. One thread keeps a run's time the same on every machine size (ADR-049 item 5), and SPOOLES stays on one thread (ADR-048 item 3). Threaded PaStiX can come with larger machines.
-4. **Benchmark.** `steps.py` gained `--solver`; `steps.json` now holds the solve job's steps for all four solvers with this build, on the M2.11 block, first and second order, in the sandbox (4 cores, 13.4 GiB memory limit). Shubham had runs above 500,000 elements skipped, so PaStiX's 4-node rows (to 1.1 million elements, measured before that) are the only ones above it. Selected rows (job time, solver peak memory):
+4. **Benchmark.** `steps.py` gained `--solver`; `steps.json` now holds the solve job's steps for all four solvers with this build, on the M2.11 block, first and second order, in the sandbox (4 cores, 13.4 GiB memory limit). The maintainer had runs above 500,000 elements skipped, so PaStiX's 4-node rows (to 1.1 million elements, measured before that) are the only ones above it. Selected rows (job time, solver peak memory):
 
    | Mesh | PaStiX | SPOOLES | Iterative Cholesky | Iterative scaling |
    | --- | --- | --- | --- | --- |
@@ -835,12 +834,12 @@ Shubham decided two things before M4: make PaStiX the default solver, with SPOOL
    The measured 145,471-element PaStiX mesh and the 168,077-element SPOOLES mesh are just over their limits by this rule, which is why the limits sit below them. SPOOLES's 4-node and the iterative solvers' limits are the 500,000-element stop, not memory: by memory the iterative solvers would take millions of elements, SPOOLES about 1.3 million 4-node ones. A stocky block is the hard case for a direct solver, so slender parts at a limit need less memory. Within every limit the PaStiX build stays below the 331,000 nodes where its 32-bit integers overflowed in M2.11.
 6. **Enforced before a run.** `elementLimitProblem` in `packages/spec` says, in plain language, that a mesh is over its solver's limit, with what to do (a coarser mesh, 4-node elements, or a solver that takes it). The API refuses such a run with it before a job is queued, and the Run panel lists it with the other blockers. The mesher keeps its own 2,000,000-element cap on what it makes; the run limits are separate, since the mesh does not depend on the solver.
 7. **Choosing a solver.** The Run panel has an "Equation solver" list above the estimate, PaStiX first, each with its limit for the mesh's element order. Picking one saves it to the spec. The estimate is fetched for it (`GET /api/simulations/{id}/estimate?solver=`, which defaults to the spec's).
-8. **The iterative solvers carry a warning (Shubham's choice: offer with warning).** Both stop at a relative residual of 1e-4 fixed in ccx 2.21's source and were 0.11 to 0.45 percent off the 0.1 percent verification checks in M2.11 (ADR-048 item 4). Wherever one is chosen or was used, the app says: "Iterative solvers stop at a fixed relative residual of 1e-4 in CalculiX 2.21. On the verification cases their results were up to about 0.5 percent off, while PaStiX and SPOOLES are verified to 0.1 percent." That is the Run panel, the result figures and the run record. The report (M7) must print the solver and this note; the run's frozen spec holds what it needs. Rechecked with this build (`make verify`, coarse tier, every case forced onto the solver, a local experiment): PaStiX 146 of 146, SPOOLES 146 of 146, iterative Cholesky 130 of 146 (V-02, V-03, V-04, V-08, V-24 and V-26, 0.11 to 0.43 percent against 0.1), iterative scaling 139 of 146 (V-08 and V-24, 0.16 to 0.41 percent). The verification suite runs with the default solver; the iterative solvers are not verified to 0.1 percent and are not claimed to be.
+8. **The iterative solvers carry a warning (the maintainer's choice: offer with warning).** Both stop at a relative residual of 1e-4 fixed in ccx 2.21's source and were 0.11 to 0.45 percent off the 0.1 percent verification checks in M2.11 (ADR-048 item 4). Wherever one is chosen or was used, the app says: "Iterative solvers stop at a fixed relative residual of 1e-4 in CalculiX 2.21. On the verification cases their results were up to about 0.5 percent off, while PaStiX and SPOOLES are verified to 0.1 percent." That is the Run panel, the result figures and the run record. The report (M7) must print the solver and this note; the run's frozen spec holds what it needs. Rechecked with this build (`make verify`, coarse tier, every case forced onto the solver, a local experiment): PaStiX 146 of 146, SPOOLES 146 of 146, iterative Cholesky 130 of 146 (V-02, V-03, V-04, V-08, V-24 and V-26, 0.11 to 0.43 percent against 0.1), iterative scaling 139 of 146 (V-08 and V-24, 0.16 to 0.41 percent). The verification suite runs with the default solver; the iterative solvers are not verified to 0.1 percent and are not claimed to be.
 9. **The estimator per solver.** `estimator.json` version 2 holds a memory and a time law per solver (both element orders fitted together, as in ADR-049). The estimate a run freezes names its solver; older estimates without one were for SPOOLES. Fitted memory is within 5 percent of every PaStiX and SPOOLES row and within 12 percent for the iterative solvers, whose small runs are dominated by a fixed 100 MB.
 10. **Later, on larger machines.** Larger machine sizes get their own limits when benchmarked on such machines (`limitMemoryBytes` is per table; a table per memory size is the likely shape). For PaStiX that needs a 64-bit-integer build first: ccx's `Makefile_i8` recipe with 64-bit SPOOLES, ARPACK, Scotch and BLAS. Until then the larger sizes are still listed and priced (ADR-049), but every run is held to the 16 GiB limits.
 
 ### ADR-064: Steady-state thermal is an analysis type of the same setup, solved as a CalculiX heat transfer step with fixed temperatures on faces
-2026-10-16 · Accepted (under Shubham's standing M5 autodrive instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing M5 autodrive instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M5.1 adds the steady-state thermal analysis type and thermal material properties (PLAN M5.1; DECISIONS scope: analyses, thermal loads). Choices it needed:
 
@@ -854,7 +853,7 @@ M5.1 adds the steady-state thermal analysis type and thermal material properties
 8. **Verification.** V-13 (plane wall) checks the fixed temperatures with their offsets and the linear profile at three depths through the API, at 0.01 percent of the absolute temperature; its heat-flux check arrives with flux results in M5.3. The harness reads a `temperature` quantity and skips the force balance rows for thermal runs (the heat balance is M5.3). `worker/spikes/heat_check` solves generated thermal decks on a meshed bar with first- and second-order elements and compares every node with the exact profile, which the API path cannot see node by node.
 
 ### ADR-065: Heat flux, convection, radiation to ambient and heat generation are loads of the steady-state thermal analysis, written as CalculiX's distributed heat loads
-2026-10-16 · Accepted (under Shubham's standing M5 autodrive instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing M5 autodrive instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M5.2 adds the rest of the thermal loads of DECISIONS' scope (the fixed temperature came with M5.1, ADR-064). Choices it needed:
 
@@ -867,7 +866,7 @@ M5.2 adds the rest of the thermal loads of DECISIONS' scope (the fixed temperatu
 
 
 ### ADR-066: Heat flux is a result field from CalculiX; each thermal load's heat flow is worked out the way CalculiX applies it, and the heat balance is measured against half the loads' gross heat flow
-2026-10-16 · Accepted (under Shubham's standing M5 autodrive instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing M5 autodrive instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M5.3 adds temperature and heat-flux results and the heat balance check (PLAN M5.3; DECISIONS scope: results). The temperature came with M5.1 (ADR-064). Choices it needed:
 
@@ -881,7 +880,7 @@ M5.3 adds temperature and heat-flux results and the heat balance check (PLAN M5.
 8. **Verification.** Every thermal case gets two automatic rows: the run's own heat balance within 0.1 percent, and, where the case has a heat flux or heat generation, the heat those bring in against the case's own integration over the run's surface (flux times area, power times volume). V-13 (plane wall) gains its heat flux kΔT/L and the heat through each face, V-15 the flux through the wall and films and each film's heat, V-16 the flux at the radiating face and the heat in and radiated, V-17 the flux at the cooled face and a quarter of the way in and the heat leaving through the cooled faces; all at 0.01 percent. `worker/spikes/heat_check` checks the flux at every node, each load's heat flow and the balance on the bar, and the balance with every thermal load at once.
 
 ### ADR-067: Thermal stress is its own analysis type, solved in one deck as a heat transfer step followed by a static step, with a stress-free temperature in the setup
-2026-10-16 · Accepted (under Shubham's standing M5 autodrive instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing M5 autodrive instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M5.4 adds thermal stress (PLAN M5.4; DECISIONS scope: steady-state thermal and thermal stress). Choices it needed:
 
@@ -896,7 +895,7 @@ M5.4 adds thermal stress (PLAN M5.4; DECISIONS scope: steady-state thermal and t
 9. **Verification.** V-18 (a quarter of a thick tube, hot bore, cool outside, frictionless cuts and ends, so plane strain holds everywhere) checks the hoop and axial stresses, von Mises stress, radial displacement at both surfaces, the axial force on an end and the heat flow, against the closed form (Timoshenko and Goodier). The harness gives a thermal stress case both the heat balance and the force balance rows. `worker/spikes/heat_check` solves four of its thermal setups as thermal stress on the bar, with the ends and sides on frictionless supports, and compares every node's stress and displacement with the closed form.
 
 ### ADR-068: Conductivity, Young's modulus, Poisson's ratio and thermal expansion may each be a table against temperature, read only by analyses that solve temperatures
-2026-10-16 · Accepted (under Shubham's standing M5 autodrive instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing M5 autodrive instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M5.5 adds temperature-dependent property tables (PLAN M5.5; DECISIONS scope: materials with temperature-dependent property tables). Choices it needed:
 
@@ -909,7 +908,7 @@ M5.5 adds temperature-dependent property tables (PLAN M5.5; DECISIONS scope: mat
 7. **Verification.** V-19, a wall between 400 °C and 20 °C whose four properties are all tables in mixed units, held sideways between frictionless walls and free to grow through its thickness: the heat flux (conductivity at the mean temperature times ΔT / L, since k is linear), heat flows, the exact profile at three depths, the sideways stress −E(T) ε(T)/(1 − ν(T)) at four depths with ε from the mean coefficients, a stress-free temperature of 50 °C and a reference of 20 °C (so both terms of item 4 count), the growth of the hot face and the force on one wall. `worker/spikes/heat_check` adds the bar with a conductivity table, every node against the exact profile.
 
 ### ADR-069: Bonds carry heat: each tied node's temperature follows the other face at the same closest point, and the reader adds the heat CalculiX leaves out of held nodes
-2026-10-16 · Accepted (under Shubham's standing M5 autodrive instruction; reviewed and accepted by Shubham on 2026-10-16).
+2026-10-16 · Accepted (under the maintainer's standing M5 autodrive instruction; reviewed and accepted by the maintainer on 2026-10-16).
 
 M5.6 lets bonds carry heat (PLAN M5.6), so thermal and thermal stress setups with bonded bodies run instead of being refused (ADR-064 item 5, ADR-067 item 5, which this replaces). Choices it needed:
 
@@ -921,7 +920,7 @@ M5.6 lets bonds carry heat (PLAN M5.6), so thermal and thermal stress setups wit
 6. **Verification.** V-27, a quarter tube of two bonded layers of different conductivity, the outer meshed finer, against the composite cylinder: temperatures in each layer and on both sides of the bond, radial flux in each layer, heat flow in and out. V-14, the single-layer tube listed for M5 but not written until now, is added beside it. `worker/spikes/heat_check` adds a bar cut into two bonded bodies of different conductivity and stiffness: every node against the series wall (fixed temperatures; convection), the same as thermal stress (stress and displacement at every node), and the heat balance with a fixed temperature next to the bond. E-03 runs its bonded model as a thermal stress analysis whose heat must cross the bond.
 
 ### ADR-070: Modal analysis: a frequency step on the held bodies, frequencies signed in Hz, free bodies allowed with SPOOLES
-2026-10-16 · Accepted (under Shubham's standing M6 autodrive instruction; reviewed and accepted by Shubham on 2026-10-17). ADR-072 replaced items 3 and 4's PaStiX rule: modal setups take SPOOLES alone.
+2026-10-16 · Accepted (under the maintainer's standing M6 autodrive instruction; reviewed and accepted by the maintainer on 2026-10-17). ADR-072 replaced items 3 and 4's PaStiX rule: modal setups take SPOOLES alone.
 
 M6.1 adds the modal analysis type (PLAN M6.1: number of modes, supports only). Choices it needed:
 
@@ -935,7 +934,7 @@ M6.1 adds the modal analysis type (PLAN M6.1: number of modes, supports only). C
 8. **Verification.** V-20 (cantilever), V-21 (fixed-fixed beam) and V-22 (free bar, SPOOLES), an 800 × 16 × 8 mm steel bar against Euler-Bernoulli. V-21 is VERIFICATION.md's fixed-fixed beam; PLAN.md's "simply supported plate" was corrected to match. The bar's shear deformation, rotary inertia and clamped Poisson contraction differ from the beam theory by up to 0.16 %, so the tolerances are 0.5 % (coarse) and 0.3 % (full). The harness gains the `frequency` quantity with a `mode`, and `relativeTo` for a zero reference. `worker/spikes/modal_check` solves the three bars with SPOOLES at 4 mm and 2 mm.
 
 ### ADR-071: Mode shapes: one field per mode, scaled to a largest displacement of 1 and signed, drawn at a tenth of the model's size and swung in the shader
-2026-10-16 · Accepted (under Shubham's standing M6 autodrive instruction; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-16 · Accepted (under the maintainer's standing M6 autodrive instruction; reviewed and accepted by the maintainer on 2026-10-17).
 
 M6.2 adds the frequency table and the mode shape display and animation (PLAN M6.2). Choices it needed:
 
@@ -948,7 +947,7 @@ M6.2 adds the frequency table and the mode shape display and animation (PLAN M6.
 7. **Verification.** V-20 gains three checks of the cantilever's shape at mid-span against Euler-Bernoulli, φ(L/2)/φ(L): the first bending modes in z and y (0.3395) and the second in z (−0.7137, which also checks the sign). Tolerances are the frequencies' (0.5 % coarse, 0.3 % full); `worker/spikes/modal_check` measured −0.18, −0.13 and +0.02 % at 4 mm and −0.10, −0.05 and +0.01 % at 2 mm (SPOOLES). The harness gains the `modeShape.x`/`.y`/`.z` quantities with a `mode`.
 
 ### ADR-072: Modal runs are solved with SPOOLES alone and estimated with a part per mode; modal element limits are for 100 modes
-2026-10-17 · Accepted (under Shubham's standing M6 autodrive instruction; reviewed and accepted by Shubham on 2026-10-17). The SPOOLES-only choice was put to him on a decision card in the M6.3 thread and built on its recommended option while it waited.
+2026-10-17 · Accepted (under the maintainer's standing M6 autodrive instruction; reviewed and accepted by the maintainer on 2026-10-17). The SPOOLES-only choice was put to him on a decision card in the M6.3 thread and built on its recommended option while it waited.
 
 M6.3 adds the estimator terms for modal runs (PLAN M6.3; ADR-070 item 7 left them for it). Choices it needed:
 
@@ -961,7 +960,7 @@ M6.3 adds the estimator terms for modal runs (PLAN M6.3; ADR-070 item 7 left the
 
 
 ### ADR-073: The report's standing statements live beside its notes in packages/spec and are filled from the run's frozen record
-2026-10-17 · Accepted (under Shubham's standing M7 autodrive instruction; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under the maintainer's standing M7 autodrive instruction; reviewed and accepted by the maintainer on 2026-10-17).
 
 M7.5 adds the statements every report prints: analysis-tool positioning, versions and a verification link, beside M4.5's tied-interface note, with no verdict wording anywhere (PLAN M7.5; DECISIONS Positioning). Choices it needed:
 
@@ -969,12 +968,12 @@ M7.5 adds the statements every report prints: analysis-tool positioning, version
 2. **Three statements.** "About this report": ClearFEA is a general-purpose finite element analysis tool; the report gives the numbers it computed for the setup its author made, compares them with no design code, standard or acceptance criterion and states no judgement on the part; what they mean for the part is for the responsible engineer. "Software versions": ClearFEA, Gmsh, OpenCASCADE, deck format, CalculiX and the equation solver. "Verification": the cases, their references and tolerances are at the link, and they show how closely the software reproduces known answers, not how closely this model represents its part.
 3. **Names in braces, filled from the run.** A statement may hold `{clearfea}`, `{deckFormat}`, `{calculix}`, `{gmsh}`, `{occt}` (the run's recorded versions, ADR-032), `{solver}` (its frozen solver: the spec's, or SPOOLES for runs frozen before ADR-063 named one) and `{verificationUrl}`. Any other name in a statement, or any name in a note, is refused when the file is read, so a typo fails `make test`. A version the run did not record prints as "(not recorded)". `runReportStatements({ spec, software })` in `packages/spec/src/report.ts` returns the filled statements; it uses only a run record's frozen fields, so a report says what produced the run, not what the worker runs today.
 4. **The iterative note rides on the solver.** A statement naming `{solver}` gets the existing iterative accuracy note (`ITERATIVE_ACCURACY_NOTE`, ADR-063 item 8) appended when the run used an iterative solver, so the report prints it next to the solver with one copy of its text.
-5. **The verification link.** Until the published results page of VERIFICATION.md (M9) exists, the link is `docs/VERIFICATION.md` on `main` of the public repository (`https://github.com/shubhs650/ClearFEA/blob/main/docs/VERIFICATION.md`), which lists every case, its reference and tolerance. It is one value in the file: M9, or a move once the open name and organisation checks settle, changes it there. Not pinned to the run's commit: a short or local commit may not resolve.
+5. **The verification link.** Until the published results page of VERIFICATION.md (M9) exists, the link is `docs/VERIFICATION.md` on `main` of the public repository (`https://github.com/Triya-Labs/ClearFEA/blob/main/docs/VERIFICATION.md`), which lists every case, its reference and tolerance. It is one value in the file: M9, or a move once the open name and organisation checks settle, changes it there. Not pinned to the run's commit: a short or local commit may not resolve.
 6. **Filled in TypeScript.** The report job (M7.3) runs in the worker, but the API builds its input from the run record and already has `packages/spec`, so the simplest route is for the API to pass the filled statements (and `runReportNotes`) to the job; the generated Pydantic model still reads the raw file if M7.3 chooses otherwise. The web app shows nothing new: the statements are for the report, while the notes stay under a run's results. The Run panel's solver line now uses the same `frozenRunSolver`.
 7. **No verdict.** The tests refuse pass, fail, compliant, compliance, acceptable, safe, OK and their forms in every statement and note, raw and filled. No physics-critical module is touched.
 
 ### ADR-074: Report options: sections, views and title block per simulation; company name and logo per user
-2026-10-17 · Accepted (under Shubham's M7 autodrive; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under the maintainer's M7 autodrive; reviewed and accepted by the maintainer on 2026-10-17).
 
 M7.1 adds the report options (PLAN M7.1; DECISIONS product table, Report row: "User selects sections and saved views; title block, company name, logo"). Nothing is printed yet: figure capture is M7.2 and the DOCX and PDF are M7.3 and M7.4. Choices it needed:
 
@@ -989,7 +988,7 @@ M7.1 adds the report options (PLAN M7.1; DECISIONS product table, Report row: "U
 9. **Verification.** No physics-critical module is touched: no deck, solver, result or cost change. API tests cover defaults, saving, the section order, view checks, owner scoping and the logo checks; web tests cover the panel; E-01 sets the options with a generated PNG logo, reloads and finds them kept.
 
 ### ADR-075: Report figures are drawn in the browser per run, one per support, load and picked view
-2026-10-17 · Accepted (under Shubham's M7 autodrive; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under the maintainer's M7 autodrive; reviewed and accepted by the maintainer on 2026-10-17).
 
 M7.2 captures the report's pictures (PLAN M7.2; DECISIONS product table, Report row: "each load and support with a picture", "result plots"; ADR-011: rendered by the same three.js viewer and uploaded as images). Nothing is printed yet: the DOCX and PDF are M7.3 and M7.4. Choices it needed:
 
@@ -1003,7 +1002,7 @@ M7.2 captures the report's pictures (PLAN M7.2; DECISIONS product table, Report 
 8. **Verification.** No physics-critical module is touched: no deck, solver, result, unit or cost change; the arrows read quantities through `toSi` for direction only. API tests cover storage, replacement, the item, PNG, size and state checks and owner scoping; web tests cover the plan, captions, framing and arrows, and the panel listing stored figures; E-01 draws the support, pressure and cut σ1 view figures, reloads and fetches them.
 
 ### ADR-076: The report prints in its own unit system, chosen in the report options and converted in the worker
-2026-10-17 · Accepted (under Shubham's M7 autodrive; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under the maintainer's M7 autodrive; reviewed and accepted by the maintainer on 2026-10-17).
 
 M7.6 makes the report print its values in the report's chosen unit system (PLAN M7.6). ADR-056 already kept the result view's unit picks out of the report: they are a viewing preference in one browser. Choices it needed:
 
@@ -1015,7 +1014,7 @@ M7.6 makes the report print its values in the report's chosen unit system (PLAN 
 6. **Verification.** No physics-critical module is changed: `units.py`, `units.json`, the deck and the result reader are as they were; the new module only calls `to_si`/`from_si`. Worker tests check each system's printing of results, setup values with and without their entered form, temperature against temperature difference, rounding and refusals; API tests the default, keeping, the fallback and the refusal; web tests and E-01 the Report panel's choice.
 
 ### ADR-077: The Word report is made by a report job from parameters the API freezes, laid out with python-docx
-2026-10-17 · Accepted (under Shubham's M7 autodrive; reviewed and accepted by Shubham on 2026-10-17). ADR-079 prints rounding noise in the reaction and balance tables as 0.
+2026-10-17 · Accepted (under the maintainer's M7 autodrive; reviewed and accepted by the maintainer on 2026-10-17). ADR-079 prints rounding noise in the reaction and balance tables as 0.
 
 M7.3 assembles the DOCX with every section of DECISIONS' Report row (PLAN M7.3). Choices it needed:
 
@@ -1031,7 +1030,7 @@ M7.3 assembles the DOCX with every section of DECISIONS' Report row (PLAN M7.3).
 10. **Verification.** No physics-critical module is touched: the deck, results reader, units table and conversion and billing are unchanged, and the report prints stored values through M7.6's converter. Worker tests check the content of static, thermal and modal reports, units in two systems, the section order and the DOCX itself; API tests check the frozen parameters, transfers, owner scoping and the download; a web test checks the panel; the new browser test E-05 makes a report through the UI and reads the downloaded file.
 
 ### ADR-078: The PDF report is the Word report printed by LibreOffice in the worker
-2026-10-17 · Accepted (under Shubham's M7 autodrive; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under the maintainer's M7 autodrive; reviewed and accepted by the maintainer on 2026-10-17).
 
 M7.4 makes the PDF "matching the DOCX" (PLAN M7.4; DECISIONS product table, Report row: "PDF and Word"). Choices it needed:
 
@@ -1042,7 +1041,7 @@ M7.4 makes the PDF "matching the DOCX" (PLAN M7.4; DECISIONS product table, Repo
 5. **Verification.** No physics-critical module is touched. Worker tests run the conversion against a stand-in LibreOffice (arguments, failure, timeout, a missing program) in the fast tier, and print a real report and check its pages, bookmarks and embedded font where LibreOffice is installed (the worker image, the sandbox; the fast tier's runner may not have it). E-05 downloads the PDF through the UI at every phase end and checks its name, pages, title and that its bookmarks are the DOCX's twelve section headings in order.
 
 ### ADR-079: Rounding noise in the report's reaction and balance tables prints as 0
-2026-10-17 · Accepted (Shubham's decision at the M7 close: "Round those values to 0"; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (the maintainer's decision at the M7 close: "Round those values to 0"; reviewed and accepted by the maintainer on 2026-10-17).
 
 The report printed stored sums that are zero as the solver's rounding noise, for example an applied force component of -1.791e-15 N or a V-02 reaction of Fx = -0.00003084 lbf against a 500 lbf load, which also wrapped in its narrow table cell. Choices it needed:
 
@@ -1054,7 +1053,7 @@ The report printed stored sums that are zero as the solver's rounding noise, for
 ### ADR-080: The wallet page lists the ledger with what each charge paid for; seeded users get a 100-credit grant, and a run its balance cannot cover is refused
 
 *Superseded 2026-12-09 by ADR-168 and ADR-169 (M18.4): the wallet is the Usage page, there is no sign-up grant and nothing is refused for usage.*
-2026-10-17 · Accepted (under Shubham's M8 autodrive; reviewed and accepted by Shubham on 2026-10-17; the grant and refusal went to him on a decision card and were built on its recommended option). **Superseded 2026-12-09 by ADR-150:** the wallet becomes a Usage page in seconds of solver time, the play-money grant is retired and no run or mesh is refused for a balance. The code still follows this record until task M18.4 of `PLAN.md` merges.
+2026-10-17 · Accepted (under the maintainer's M8 autodrive; reviewed and accepted by the maintainer on 2026-10-17; the grant and refusal went to him on a decision card and were built on its recommended option). **Superseded 2026-12-09 by ADR-150:** the wallet becomes a Usage page in seconds of solver time, the play-money grant is retired and no run or mesh is refused for a balance. The code still follows this record until task M18.4 of `PLAN.md` merges.
 
 M8.1 adds the wallet page (PLAN M8.1: balance, ledger, per-run cost; DECISIONS "Phase 0 wallet"). ADR-033 item 7 and ADR-049 item 7 left credit grants and refusing runs on a low balance for the wallet. Choices it needed:
 
@@ -1066,7 +1065,7 @@ M8.1 adds the wallet page (PLAN M8.1: balance, ledger, per-run cost; DECISIONS "
 6. **Verification.** The billing arithmetic (`cost.ts`) and the charge statement are unchanged; the ledger module gains reads only. API tests check the wallet's entries and totals, the owner scoping, the seed's single grant, and both refusals; a web test opens and closes the page. `make verify` and `make e2e` run as the seeded users, whose grant covers them.
 
 ### ADR-081: The estimator check prices every benchmark row as a run is priced; job time is fitted per element order; one billed second counts as within the margin
-2026-10-17 · Accepted (under Shubham's M8 autodrive; the refit and the one-second allowance were his choice on a decision card; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under the maintainer's M8 autodrive; the refit and the one-second allowance were his choice on a decision card; reviewed and accepted by the maintainer on 2026-10-17).
 
 M8.9 checks the estimate against measured cost on the benchmark set (PLAN M8.9; DECISIONS gate condition 3 and its working tolerance of 30 percent). Choices it needed:
 
@@ -1078,7 +1077,7 @@ M8.9 checks the estimate against measured cost on the benchmark set (PLAN M8.9; 
 6. **The verification suite.** `make verify` now lists each case's estimated and billed solve seconds next to its mesh line and in `results.json`, as information only and not as a check. CI machines are not the benchmark machine, and the estimate stays high for slender parts (ADR-049 item 3; no shape term is added). On the coarse tier here (302 of 302 checks) 21 of the 23 static and thermal cases were estimated within one second of their bill (V-01 was 7 s against 5 s, V-04 20 s against 15 s), and the three modal beams 21 to 30 s against 5 to 8 s: their modal model was fitted on the stocky block at 1 and 100 modes.
 
 ### ADR-082: A machine size is simulated by holding the solver to its cores and stopping it past its usable memory; the API decides who pays for running out of memory
-2026-10-17 · Accepted (under Shubham's M8 autodrive; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under the maintainer's M8 autodrive; reviewed and accepted by the maintainer on 2026-10-17).
 
 M8.5 simulates the machine sizes on one physical machine (PLAN M8.5; ARCHITECTURE "Metering": "it sets the solver thread count and a memory limit on the solver process") and builds the out-of-memory path that DECISIONS "Failed runs" asks for. ADR-049 item 5 and item 7 left both for this task. Choices it needed:
 
@@ -1091,7 +1090,7 @@ M8.5 simulates the machine sizes on one physical machine (PLAN M8.5; ARCHITECTUR
 7. **Verification.** No deck, load or result code is touched; the billing module gains two pure functions and the charge rule itself (`isCharged`) is unchanged. Worker tests stop a stand-in solver past its limit and hold one to its cores; API tests check the job's machine and who pays on the recommended, a larger, a fitting and a too-small size. A real CalculiX solve stopped by the limit and the same deck solved under a larger one were checked by hand (PR description).
 
 ### ADR-083: A run has at most one read-only share link; only its token's hash is stored, and the link opens the run's results alone
-2026-10-17 · Accepted (under Shubham's M8 autodrive; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under the maintainer's M8 autodrive; reviewed and accepted by the maintainer on 2026-10-17).
 
 M8.7 adds the read-only share link per run (PLAN M8.7; DECISIONS "Privacy": read-only share link per run, revocable; ARCHITECTURE section 10: share links carry a random token, only its hash is stored). Choices it needed:
 
@@ -1104,7 +1103,7 @@ M8.7 adds the read-only share link per run (PLAN M8.7; DECISIONS "Privacy": read
 ### ADR-084: Self-hosting mode is one API variable; it keeps metering and charging, and turns off the refusals
 
 *Superseded 2026-12-09 by ADR-169 (M18.4): the workbench never refuses for usage, so the switch is removed.*
-2026-10-17 · Accepted (under Shubham's M8 autodrive; reviewed and accepted by Shubham on 2026-10-17). **Superseded 2026-12-09 by ADR-150:** the `SELF_HOSTED` switch is retired, and the workbench always behaves as it did with the switch on (SPEC 15.7 item 4). The code still follows this record until task M18.4 of `PLAN.md` merges.
+2026-10-17 · Accepted (under the maintainer's M8 autodrive; reviewed and accepted by the maintainer on 2026-10-17). **Superseded 2026-12-09 by ADR-150:** the `SELF_HOSTED` switch is retired, and the workbench always behaves as it did with the switch on (SPEC 15.7 item 4). The code still follows this record until task M18.4 of `PLAN.md` merges.
 
 M8.10 adds the self-hosting flag (PLAN M8.10: wallet informational; DECISIONS "Self-hosting": wallet and metering off or informational). ADR-080 item 4 left turning the refusals off to this task. Choices it needed:
 
@@ -1115,7 +1114,7 @@ M8.10 adds the self-hosting flag (PLAN M8.10: wallet informational; DECISIONS "S
 5. **Tests.** API tests run the app with `SELF_HOSTED` set (`app.request` with the test bindings plus the variable) and check that the wallet says so, that a run the balance cannot cover is queued and charged below zero, and that a mesh is made at a zero balance; the hosted refusal tests are unchanged. A web test shows the self-hosted note.
 
 ### ADR-085: A run is cancelled by asking its worker at the next heartbeat; the worker reports the time it used and the owner pays it, and a run cancelled before the worker takes it ends at once and costs nothing
-2026-10-17 · Accepted (under Shubham's M8 autodrive; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under the maintainer's M8 autodrive; reviewed and accepted by the maintainer on 2026-10-17).
 
 M8.2 adds the running-job view and cancel (PLAN M8.2; DECISIONS "Running jobs" and "Failed runs": the user pays for time used on a cancellation; ARCHITECTURE section 6). Choices it needed:
 
@@ -1131,7 +1130,7 @@ M8.2 adds the running-job view and cancel (PLAN M8.2; DECISIONS "Running jobs" a
 ### ADR-086: Storage is measured from the stored files; a daily sweep removes unpinned raw output after 30 days and charges storage above a 5 GiB allowance once a day; a rerun of the run's own setup regenerates removed output
 
 *Changed 2026-12-09 by ADR-168 and ADR-169 (M18.4): storage is no longer charged; the measurement, the sweep and pins stay, at 2 GiB free and 14 days.*
-2026-10-17 · Accepted (under Shubham's M8 autodrive; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under the maintainer's M8 autodrive; reviewed and accepted by the maintainer on 2026-10-17).
 
 M8.6 adds storage accounting, the free quota, retention of raw output, pinning and regenerating by rerun (PLAN M8.6; DECISIONS "Storage"; ARCHITECTURE section 4). The quota, retention period and rate are configuration values DECISIONS leaves open. Choices it needed:
 
@@ -1146,7 +1145,7 @@ M8.6 adds storage accounting, the free quota, retention of raw output, pinning a
 9. **Verification.** No deck, solver, result or unit code changes. The billing module gains `storage.ts` (pure, unit-tested for rounding, the allowance and sizes past 2^53) and the wallet query a join; job charging is unchanged. API tests cover measurement by kind, owner scoping, pins, the sweep (expired, pinned, recent; files kept; 410 after removal; idempotent), daily charging once per day with the ledger adding up exactly, the scheduled handler and the rerun (frozen spec, same mesh, size, refusals). Web tests cover the Run panel section and the wallet's storage section. No E-test is listed for storage (VERIFICATION lists E-06 and E-07 for M8).
 
 ### ADR-087: A run is stopped once its solve job has had the machine for three times the estimated time, or the multiple its owner sets, and never under 30 s; the owner pays for the time used
-2026-10-17 · Accepted (under Shubham's M8 autodrive; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under the maintainer's M8 autodrive; reviewed and accepted by the maintainer on 2026-10-17).
 
 M8.3 adds the stop limit (PLAN M8.3; DECISIONS "Running jobs": an automatic stop limit per run, a multiple of the estimate, user adjustable; "Failed runs": the user pays for time used when the limit is reached). ADR-033 and ADR-049 call this task M8.2, from before PLAN's numbering settled. Choices it needed:
 
@@ -1158,7 +1157,7 @@ M8.3 adds the stop limit (PLAN M8.3; DECISIONS "Running jobs": an automatic stop
 6. **What it does not close.** The limit needs a live worker: it stops a solver that runs on too long while its worker still checks in, which covers a CalculiX run that hangs. A worker that dies sends no heartbeats, so its job stays running and is never stopped; that gap (no heartbeat timeout, ARCHITECTURE section 6) is still open. Meshing and report jobs have no limit.
 
 ### ADR-088: The worker container has no memory limit of its own; the simulated machine size is the only memory limit on a solve
-2026-10-17 · Accepted (under Shubham's M8 autodrive; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under the maintainer's M8 autodrive; reviewed and accepted by the maintainer on 2026-10-17).
 
 A fix inside M8, before its close. The full verification tier failed V-04 and V-11 in the Claude Code sandbox, both reported as out of memory on the small size (8 GiB, limit 6.8 GiB), the size the estimate recommended. What was found:
 
@@ -1168,7 +1167,7 @@ A fix inside M8, before its close. The full verification tier failed V-04 and V-
 4. **Not changed.** The estimator, the 85 percent usable fraction, the 1.25 margin, the machine sizes, the element limits per solver (ADR-063) and every verification case and tolerance. The full tier of V-20 and V-21 still meshes at 3 mm (ADR-070 item 7 chose it for this 4 GB limit); moving them back to 2 mm would be a case change for a later task.
 
 ### ADR-089: A job whose worker stops checking in for 120 s, or whose worker asks for another job, fails as a fault in ClearFEA; a singular matrix from SPOOLES is the user's; a failed run shows its category and cause
-2026-10-17 · Accepted (under Shubham's M8 autodrive; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under the maintainer's M8 autodrive; reviewed and accepted by the maintainer on 2026-10-17).
 
 M8.4 makes the failure classification work end to end (PLAN M8.4; DECISIONS "Failed runs": the user pays when the cause is their setup or choice, the platform absorbs its own faults including a lost machine, and each failed run shows its category and reason; ARCHITECTURE section 6). Before it, the categories existed but a run that died with its worker stayed solving forever (ADR-030, ADR-085 item 8, ADR-087 item 6), a singular matrix read as ClearFEA's fault, and the run showed only a sentence. Choices it needed:
 
@@ -1180,7 +1179,7 @@ M8.4 makes the failure classification work end to end (PLAN M8.4; DECISIONS "Fai
 6. **Not done here.** Gmsh still runs inside the worker, so a malformed STEP file that crashes it takes the worker down; that job now ends as `worker_lost`, ClearFEA's fault, rather than hanging, though the file may be the cause. Running Gmsh in a child process remains open (ADR-024). In the cloud a cron trigger every minute would sweep when no worker polls (Phase 1); locally the worker always polls.
 
 ### ADR-090: The verification harness checks the ledger over the whole run, and reads it only through the API
-2026-10-17 · Accepted (under Shubham's M8 autodrive; reviewed and accepted by Shubham on 2026-10-17).
+2026-10-17 · Accepted (under the maintainer's M8 autodrive; reviewed and accepted by the maintainer on 2026-10-17).
 
 M8's exit asks for the ledger to reconcile exactly over the full verification suite (PLAN M8). Each case already checked that its run left one ledger entry, but nothing checked the ledger as a whole. Choices:
 
@@ -1188,7 +1187,7 @@ M8's exit asks for the ledger to reconcile exactly over the full verification su
 2. **Only through the API.** The harness used to count ledger entries with `wrangler d1 execute` on the API's local database. That second process locks the SQLite file while the API is serving the worker's polls, so either side fails with `SQLITE_BUSY`: the read failed V-22 in a phase-end run, an earlier local run lost V-16 the same way (M8.5), and a stress test made the API answer 500 mid-case. The harness now reads the wallet (`GET /api/wallet`) instead and no longer takes `--persist-to`. The ledger rows are the API's own, so this checks the stored ledger and the wallet against each other and against the platform's pricing, not against a second reading of the database.
 
 ### ADR-091: With no applied load, the verification harness measures force balance against the run's nodal force scale
-2026-10-17 · Accepted (Shubham's decision on the M9.4 thread's card, 2026-10-17; reviewed and accepted by Shubham on 2026-10-21).
+2026-10-17 · Accepted (the maintainer's decision on the M9.4 thread's card, 2026-10-17; reviewed and accepted by the maintainer on 2026-10-21).
 
 Acceptance case B (M9.4) is a body heated on symmetry planes with no structural load, so each support's total reaction is rounding (about 0.01 N). The harness's "Reactions balance the applied load" row measured the miss against the sum of the reactions' sizes when there is no applied load (M2.2, for prescribed displacements), so it read B as 70 percent out of balance while the run's own check closed at 2.5e-7 percent. Choices:
 
@@ -1196,7 +1195,7 @@ Acceptance case B (M9.4) is a body heated on symmetry planes with no structural 
 2. **Tolerance unchanged.** The row's 0.1 percent stands. On the four no-load V cases (V-08, V-18, V-19, V-24, coarse tier) every verdict and miss is unchanged and each still reads 0.0000 percent; the scale grows for V-18 (467 kN to 558 kN) and V-19 (1.61 MN to 1.64 MN) and is the same for V-08 and V-24. B now passes at 0.0000 percent of 4.70 MN.
 
 ### ADR-092: The verification results page is a Markdown page in the repository, written from the phase-end run's result table
-2026-10-17 · Accepted (under Shubham's M9 autodrive; reviewed and accepted by Shubham on 2026-10-21).
+2026-10-17 · Accepted (under the maintainer's M9 autodrive; reviewed and accepted by the maintainer on 2026-10-21).
 
 M9.7 publishes the verification results page that `docs/VERIFICATION.md` promised and every report links to (DECISIONS Positioning, ADR-073 item 5). VERIFICATION.md said "the nightly run" writes it, but ADR-037 replaced the nightly run with a phase-end run per milestone, whose result table lives only in its log and summary page. Choices:
 
@@ -1207,7 +1206,7 @@ M9.7 publishes the verification results page that `docs/VERIFICATION.md` promise
 5. **What it would take to automate.** Having the phase-end run upload `results.json` (or commit the page) would remove the hand step of downloading the log; that is a CI change, left to the maintainer.
 
 ### ADR-093: A model at each solver's element limit runs on the development environment; job files are streamed, up to 5 GiB, and a dropped transfer is tried again
-2026-10-17 · Accepted (under Shubham's M9 autodrive; reviewed and accepted by Shubham on 2026-10-21).
+2026-10-17 · Accepted (under the maintainer's M9 autodrive; reviewed and accepted by the maintainer on 2026-10-21).
 
 M9.1 runs a model at each solver's element limit (ADR-063, ADR-072) on `make dev` and fixes what breaks. Choices and findings:
 
@@ -1219,9 +1218,9 @@ M9.1 runs a model at each solver's element limit (ADR-063, ADR-072) on `make dev
 6. **Not covered.** The browser's handling of these results (drawing a 1.1-million-element run, cut planes on 612,670 nodes, 100 mode shapes) is M9.2's viewer work on the laptop; here the viewer was opened on the largest runs once (screenshots in the pull request).
 
 ### ADR-094: The workbench gets a header, a ribbon and floating viewer controls; the cut plane works on the geometry and mesh too
-2026-10-18 · Accepted (Shubham asked for the redesign and for each UI pull request to be merged once green; reviewed and accepted by Shubham on 2026-10-21).
+2026-10-18 · Accepted (the maintainer asked for the redesign and for each UI pull request to be merged once green; reviewed and accepted by the maintainer on 2026-10-21).
 
-Shubham asked for a modern, professional interface before the M9.8 trial ("no ribbon UI, no control, no 3d interaction, no way to do sections in 3d"). The cut plane, probes, body hiding and saved views already existed (M3.3, M3.4, M3.6) but sat behind small checkboxes. Choices:
+The maintainer asked for a modern, professional interface before the M9.8 trial ("no ribbon UI, no control, no 3d interaction, no way to do sections in 3d"). The cut plane, probes, body hiding and saved views already existed (M3.3, M3.4, M3.6) but sat behind small checkboxes. Choices:
 
 1. **Layout.** A dark header (mark, file, save state, unit system, light or dark theme, buttons to fold the side panels away) and a ribbon with the tabs Model, Setup, Mesh, Solve and Results sit above the tree, viewer and settings, which keep their places and their accessible names. The save state and the unit system moved from under the tree to the header.
 2. **The ribbon only calls what exists.** Each command opens a tree item, adds a material, support, load or local size (on the selected faces, as the settings panels do), generates the mesh, or starts a run with the defaults the Run panel starts with (the recommended machine size, the stop limit at 3 × the estimate). Results add a Contour and Deformation choice, the same state as the Run panel's Quantity and Shape. Every command stays reachable from the tree and panels. The tab follows the item open in the tree.
@@ -1231,9 +1230,9 @@ Shubham asked for a modern, professional interface before the M9.8 trial ("no ri
 6. **Icons** come from `lucide-react` (ISC licence, pinned 0.576.0), the only new dependency.
 
 ### ADR-095: Phase 0 goes live as an invite-only closed beta at clearfea.triyalabs.com: Cloudflare for the site, API, database and files, AWS Fargate on demand for the job worker
-2026-10-19 · Accepted. The move to a hosted closed beta is Shubham's own decision; he approved milestone M10 on this plan on 2026-10-19 ("Yes I approve M10"), leaving the defaults offered with it: AWS region `ap-south-1` (Mumbai), threads merge their own green pull requests (which now deploys them), and the gate mapping of item 12. Details reviewed and accepted by Shubham on 2026-10-21; item 12 amended the same day.
+2026-10-19 · Accepted. The move to a hosted closed beta is the maintainer's own decision; he approved milestone M10 on this plan on 2026-10-19 ("Yes I approve M10"), leaving the defaults offered with it: AWS region `ap-south-1` (Mumbai), threads merge their own green pull requests (which now deploys them), and the gate mapping of item 12. Details reviewed and accepted by the maintainer on 2026-10-21; item 12 amended the same day.
 
-Shubham ran the prototype on Windows and found WSL and Docker too much to ask of his colleagues, mechanical engineers with no coding background who test in spare moments. He decided to put ClearFEA live for two or three invited colleagues (a closed beta), develop it from their feedback, and only later open a public beta. His stack: the domain `clearfea.triyalabs.com` on Cloudflare, Cloudflare Workers, D1 and R2, Better Auth with Google sign-in for an admin-managed Gmail allowlist, a polished landing page, and the solver on AWS compute that costs nothing while idle, with a 4 vCPU / 16 GB standard size and an 8 vCPU / 32 GB large size ready to switch on. Choices:
+The maintainer ran the prototype on Windows and found WSL and Docker too much to ask of his colleagues, mechanical engineers with no coding background who test in spare moments. He decided to put ClearFEA live for two or three invited colleagues (a closed beta), develop it from their feedback, and only later open a public beta. His stack: the domain `clearfea.triyalabs.com` on Cloudflare, Cloudflare Workers, D1 and R2, Better Auth with Google sign-in for an admin-managed Gmail allowlist, a polished landing page, and the solver on AWS compute that costs nothing while idle, with a 4 vCPU / 16 GB standard size and an 8 vCPU / 32 GB large size ready to switch on. Choices:
 
 1. **One Worker serves everything on one origin.** `clearfea.triyalabs.com` is a custom domain of one Worker that serves the built web app as static assets and the existing Hono API (`/api/*`, `/internal/*`, run first). The landing page is `/`, the workbench `/app`, share links stay `/share/<token>`. One origin keeps the session cookie first-party and the API free of CORS, as the Vite proxy does on localhost. The API code is already written for Workers, D1 and R2 (ADR-008), so production is configuration plus the additions below, not a rewrite.
 2. **Workers Paid plan ($5 a month).** The free plan allows 10 ms of CPU time per request; schema validation of every saved spec, the estimator, pre-run validation and sign-in can pass that. The Paid plan allows up to 5 minutes and includes far more D1 and request volume than three users make. D1 and R2 stay within their included amounts (R2: 10 GB stored free; raw output is removed after 30 days unless pinned, ADR-086).
@@ -1241,24 +1240,24 @@ Shubham ran the prototype on Windows and found WSL and Docker too much to ask of
 4. **Job files move through presigned R2 URLs in production.** A request body sent through Cloudflare is capped at 100 MB on the domain's plan and a Worker has 128 MB of memory, while a solve uploads up to 5 GiB (ADR-093). The transfer URLs a claim returns become presigned R2 S3 URLs, as ADR-005 planned, valid until the job's stop limit plus a margin (at most 7 days, R2's longest); the worker code does not change, since it already only follows URLs. The local pass-through routes stay for `make dev`. STEP uploads from the browser stay at 100 MB and are streamed to R2 instead of read into memory. Downloads to the browser stream through the Worker, which has no response size cap.
 5. **The worker runs on AWS ECS Fargate, started on demand.** Fargate bills per second (one-minute minimum) only while a task runs, needs no servers or machine images, takes the existing worker image unchanged, has no run-time limit and gives each task its own machine. Sizes: standard 4 vCPU / 16 GiB (the existing `medium`, which every ADR-063 element limit was measured for) and large 8 vCPU / 32 GiB (the existing `large`), each a task definition; the other simulated sizes are not offered in the cloud. On-demand us-east-1 rates are about $0.233 an hour for standard and $0.466 for large. Large is defined and can be switched on with one setting, but until it is benchmarked it keeps the 16 GB element limits (Phase 0 scope table), and PaStiX past about 330k nodes needs the 64-bit build (parked). Spot capacity is cheaper but can be taken back mid-solve, and a lost worker fails the job (ADR-089), so on-demand it is.
 6. **The API starts a machine when work is queued.** When a job is queued and no worker of its size has claimed or sent a heartbeat in the last minute, and no start is already pending, the API calls ECS `RunTask` (signed with SigV4 from inside the Worker; the launch credentials can start only the two task definitions). The Worker's scheduled handler runs every minute to start a machine again for work left waiting and to fail a job, as a platform fault, when three starts in a row did not produce a worker. Import, mesh and report jobs run on standard; a solve runs on its run's size. Each start is recorded with its size and time in D1.
-7. **A machine stays 10 minutes after its last job, then exits** (`CLEARFEA_IDLE_EXIT_SECONDS=600`), so a colleague waits for a machine only at the start of a session, not at every import, mesh, solve and report. This relaxes "one fresh machine per job" (Pricing decisions, ARCHITECTURE section 10) for the closed beta: jobs of different users can follow each other on the same machine, never at the same time, and each job's files sit in its own working folder that is deleted when the job ends. Idle time is not billed to users (it was never in the billable phase, ADR-033). Shubham chose this on a card on 2026-10-19 ("Keep 10 min" over a fresh machine per job).
+7. **A machine stays 10 minutes after its last job, then exits** (`CLEARFEA_IDLE_EXIT_SECONDS=600`), so a colleague waits for a machine only at the start of a session, not at every import, mesh, solve and report. This relaxes "one fresh machine per job" (Pricing decisions, ARCHITECTURE section 10) for the closed beta: jobs of different users can follow each other on the same machine, never at the same time, and each job's files sit in its own working folder that is deleted when the job ends. Idle time is not billed to users (it was never in the billable phase, ADR-033). The maintainer chose this on a card on 2026-10-19 ("Keep 10 min" over a fresh machine per job).
 8. **Cost guard.** A monthly machine-hours cap (`settings`, a placeholder of 60 hours) stops new starts and refuses new runs with a plain message when reached, which is the "global budget cap" of the beta decisions; an AWS Budgets alarm emails the admin at set amounts. Machines run in public subnets with a public IP and no NAT gateway (which alone would cost about $32 a month), the solver's logs are kept 14 days, and the image registry keeps the last ten images.
 9. **Merging to main deploys.** A GitHub Actions workflow on every push to main runs the fast tier, then builds and pushes the worker image to Amazon ECR and registers a new task definition revision when `worker/` or `packages/spec/` changed (new starts use the newest revision; a running job finishes on its own), then applies D1 migrations and deploys the Worker with the web app, then checks `/api/health` reports the new commit. GitHub reaches AWS through an OIDC role (no stored AWS keys for deploys) and Cloudflare through an API token. All secrets live in GitHub repository secrets and the workflow copies them to the Worker and to AWS Systems Manager; none is committed or held in the Claude environment. Because a new API can meet an old worker for a few minutes and the reverse, a change to the job protocol stays compatible with the previous side for one deploy. Migrations are forward-only; D1 Time Travel restores the database to any minute of the last 30 days.
 10. **AWS is described as a CloudFormation template** in the repository (`infra/aws/clearfea.yaml`): network, registry, cluster, the two task definitions, roles, the launch user, the log group, the budget alarm and the GitHub deploy role. The maintainer creates it once by uploading the file in the AWS console; no infrastructure tool is installed.
 11. **What stays the same.** Physics, the deck generator, solver numerics, tolerances, verification cases, element limits, metering and the ledger (play-money credits; the beta is free, Pricing decisions). Self-hosting stays first-class: `make dev` runs exactly as before. The phase-end workflow still runs `make verify` and `make e2e` in CI; a verification run against the live site is added with a dedicated verification account that signs in with a secret token.
-12. **The Phase 0 gate on the live site.** Items 1 and 4 ("on the laptop") are met on the live standard machine, which has the same 16 GB the laptop tier and the element limits were set for; the laptop run stays the self-hosting check. Item 8 is met by the closed beta: the invited colleagues complete the tutorial case on the live site. Items 2, 3, 5, 6 and 7 are unchanged. M9 therefore stays open until the live site runs; M9.2, M9.8 and M9.9 are done on it. **Amended 2026-10-21 by Shubham:** the local laptop requirement is removed, so M9.2 is dropped from the plan; cases A and B through the API on the live standard machine meet item 1, with no run by hand in the live site's UI.
+12. **The Phase 0 gate on the live site.** Items 1 and 4 ("on the laptop") are met on the live standard machine, which has the same 16 GB the laptop tier and the element limits were set for; the laptop run stays the self-hosting check. Item 8 is met by the closed beta: the invited colleagues complete the tutorial case on the live site. Items 2, 3, 5, 6 and 7 are unchanged. M9 therefore stays open until the live site runs; M9.2, M9.8 and M9.9 are done on it. **Amended 2026-10-21 by the maintainer:** the local laptop requirement is removed, so M9.2 is dropped from the plan; cases A and B through the API on the live standard machine meet item 1, with no run by hand in the live site's UI.
 
 Not decided here: a public beta (machines for more users, real payments, terms of service, a staging copy and pull-request previews), spot capacity, and a fast path for light jobs (AWS Lambda with the same image), each its own decision later.
 
 ### ADR-096: The production Worker's configuration is written at deploy time from wrangler.jsonc; the workbench moves to /app; /api/health reports the deployed commit
-2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.1); reviewed and accepted by Shubham on 2026-10-21.
+2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.1); reviewed and accepted by the maintainer on 2026-10-21.
 
 1. **One configuration source.** `apps/api/scripts/production-config.mjs` reads `wrangler.jsonc` and writes `wrangler.production.json` (not committed): the same code, compatibility date, bindings and cron triggers the tests run against, plus the Worker name `clearfea`, the custom domain `clearfea.triyalabs.com` (no `workers.dev` or preview addresses), the built web app as static assets with `/api/*` and `/internal/*` run in the Worker first and every other unknown path served the app's page, the production D1 id and the deployed commit, and Workers logs on. The D1 id comes from the GitHub variable `CLOUDFLARE_D1_DATABASE_ID` and is checked to be an id; wrangler cannot read it from the environment, and a wrangler `env.production` section would still need it written into the committed file. The deploy runs `pnpm --filter @clearfea/api deploy:config`, `deploy:migrate` and `deploy:worker` (not `deploy`, which pnpm takes as its own command); a secrets file is passed to the last with `--secrets-file`. Considered: a second committed configuration file (two places to keep the bindings and crons in step).
 2. **The workbench is at `/app`.** `/` opens it at `/app` (the address is rewritten in place, no reload) until the landing page of M10.4 takes `/`; `/share/<token>` is unchanged; any other address shows a short "no page at this address" page with a link to the workbench. The e2e tests open `/app`; the `localhost:5173` address in the guides still works through `/`.
 3. **`/api/health` has a `commit` field**, the Worker variable `CLEARFEA_COMMIT` written by the deploy, or `development` when it runs locally. The deploy workflow (M10.2) waits for it to equal the commit it deployed. Nothing else reads it, so an old worker meeting the new API is unaffected.
 
 ### ADR-097: Google sign-in runs on Better Auth inside the API, in ClearFEA's own users table, behind an allowlist checked at user and session creation
-2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.3); reviewed and accepted by Shubham on 2026-10-21.
+2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.3); reviewed and accepted by the maintainer on 2026-10-21.
 
 1. **Better Auth in the API, on D1 directly.** `apps/api/src/session/google.ts` builds Better Auth (1.7.10) per request with the D1 binding as its database (its built-in D1 dialect), Google as the only provider (`prompt=select_account`), email and password off and telemetry off, mounted at `/api/auth/*` only when `AUTH_MODE=google`. It needs the Workers flag `nodejs_als` for `node:async_hooks`, the one Node module it uses; `nodejs_compat` is not turned on. The web app calls `/api/auth/sign-in/social` itself, so no Better Auth client is added to the browser bundle.
 2. **One users table.** Better Auth's user model is ClearFEA's `users` table, with `email`, `email_verified`, `image` and `updated_at` added (migration 0022) and user ids generated as UUIDs, so every owner-scoped table keeps working unchanged. A Google user's `login` is their lower-case address. Sessions, linked accounts and OAuth state live in `auth_sessions`, `auth_accounts` and `auth_verifications`, snake_case like the rest of the schema. Considered: Better Auth's own `user` table with a ClearFEA user row made beside it at first sign-in (two rows per person to keep in step).
@@ -1269,7 +1268,7 @@ Not decided here: a public beta (machines for more users, real payments, terms o
 7. **Two modes, one interface.** `AUTH_MODE` is `local` (the default, the seeded password login of ADR-022 for `make dev`, `make verify` and `make e2e`) or `google`; any other value, or a Google mode missing `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET`, refuses every signed-in route with a message naming what is missing. In Google mode `POST /api/session` refuses the password login. `GET /api/session/options` tells the sign-in screen which to show. The production configuration (ADR-096) sets `AUTH_MODE=google` and `BETTER_AUTH_URL=https://clearfea.triyalabs.com`. Locally the seed gives alice and bob `.test` addresses and `.dev.vars.example` makes alice the admin, so the admin page can be developed and tested without Google.
 
 ### ADR-098: Job files' presigned R2 URLs are signed inside the API, valid for the stop limit plus an hour, and the pass-through routes stay for make dev
-2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.5); reviewed and accepted by Shubham on 2026-10-21.
+2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.5); reviewed and accepted by the maintainer on 2026-10-21.
 
 ADR-095 item 4 moves job files to presigned R2 URLs in production. Choices it needed:
 
@@ -1280,7 +1279,7 @@ ADR-095 item 4 moves job files to presigned R2 URLs in production. Choices it ne
 5. **STEP uploads are streamed.** `POST /api/geometries` reads only the first chunks to check the ISO-10303-21 header, then streams the body into R2 through a `FixedLengthStream` of the declared size, so the Worker's 128 MB of memory is no limit. It now needs `Content-Length` (411 without it; browsers and the harness always send it) and stores nothing when the body is shorter or longer than declared. The 100 MB limit stays: it is Cloudflare's request limit on the domain's plan. Report figures (5 MB) and logos (1 MB) are still read whole, since their image checks need the bytes and they are small.
 
 ### ADR-099: A cloud worker claims only its own size's jobs and exits after 10 idle minutes or 12 hours up; the cloud size list lives in machine_sizes
-2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.6); reviewed and accepted by Shubham on 2026-10-21.
+2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.6); reviewed and accepted by the maintainer on 2026-10-21.
 
 ADR-095 items 5 to 7 put the worker on AWS Fargate machines of two sizes that exit after 10 idle minutes. M10.6 is the worker's and the API's side of that; the AWS template and the launcher are M10.7. Choices:
 
@@ -1293,7 +1292,7 @@ ADR-095 items 5 to 7 put the worker on AWS Fargate machines of two sizes that ex
 7. **No limits change.** Large keeps the 16 GB element limits of ADR-063 until it is benchmarked (ADR-095 item 5); this decision only makes the size selectable.
 
 ### ADR-100: The API starts Fargate machines itself with a signed RunTask, reads how from a stack parameter, passes the worker token at start, and counts machine hours from start records
-2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.7); reviewed and accepted by Shubham on 2026-10-21.
+2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.7); reviewed and accepted by the maintainer on 2026-10-21.
 
 ADR-095 items 6, 8 and 10 put the solver machines on AWS Fargate, started by the API when work is queued, under a monthly machine-hours cap, from a CloudFormation template. M10.7 builds them. Choices:
 
@@ -1308,7 +1307,7 @@ ADR-095 items 6, 8 and 10 put the solver machines on AWS Fargate, started by the
 9. **Not done here.** The image push and new machine definition revisions are M10.8; until then the definitions name `clearfea-worker:latest`, so M10.8 must push that tag or register revisions before the first start. Nothing reads ECS task states: machine hours and liveness come from the worker's own contact, and stopping a machine by hand is done in the AWS console (DEPLOYMENT.md section 7.5).
 
 ### ADR-101: The solver image is tagged by its source, built only when that source has no image yet, and each machine definition gets a revision pinned to the image's digest before the site deploys
-2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.8); reviewed and accepted by Shubham on 2026-10-21.
+2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.8); reviewed and accepted by the maintainer on 2026-10-21.
 
 ADR-095 item 9 has the deploy workflow push the worker image and register new machine definition revisions when `worker/` or `packages/spec/` changed, before the API deploys. M10.8 builds it as the **Solver image** job of `.github/workflows/deploy.yml`, with the AWS calls in `infra/aws/worker-image.sh`. Choices:
 
@@ -1319,7 +1318,7 @@ ADR-095 item 9 has the deploy workflow push the worker image and register new ma
 5. **Build as `make worker-image` does.** Same Dockerfile, `worker/` context and `spec` build context, nothing changed in the image. Buildx caches layers in GitHub's Actions cache (free, 10 GB per repository), so a change to the Python code rebuilds in minutes and only a change to the CalculiX build or the base takes the full half hour. Provenance and SBOM attestations are off so each push is one image manifest, which the store's keep-ten rule counts as one image. GitHub reaches AWS through the stack's OIDC deploy role in the `production` environment; no AWS key is stored.
 
 ### ADR-102: The guides are written for the live site, the tutorial plate is served by the site, and the admin has a guide of their own
-2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.10); reviewed and accepted by Shubham on 2026-10-21.
+2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.10); reviewed and accepted by the maintainer on 2026-10-21.
 
 ADR-095 has the invited colleagues, mechanical engineers with no coding background and little spare time, complete the tutorial on the live site (gate item 8). M10.10 writes what they and the admin read. Choices:
 
@@ -1330,7 +1329,7 @@ ADR-095 has the invited colleagues, mechanical engineers with no coding backgrou
 5. **There is no credit top-up for the admin.** 100 credits are many hours on the standard machine (1 credit per hour); the admin guide says to ask a thread for a ledger grant if one runs out.
 
 ### ADR-103: The screens say "Starting a solver machine" while a user's queued job waits for one, from a small owner-scoped check
-2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.10); reviewed and accepted by Shubham on 2026-10-21.
+2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.10); reviewed and accepted by the maintainer on 2026-10-21.
 
 ADR-102 item 4 parked a note for the 1 to 3 minute wait while a solver machine starts. The coordinator asked for it before the colleagues' trial: their very first job waits that long, and a panel that only says "Importing" looks broken. Choices:
 
@@ -1339,7 +1338,7 @@ ADR-102 item 4 parked a note for the 1 to 3 minute wait while a solver machine s
 3. **Not shown for a job behind busy machines.** A job that waits because the machines alive are busy (ADR-100 item 4, up to 180 s before another start) shows the panel's usual waiting text; the note appears once a start for it is pending.
 
 ### ADR-104: The live checks sign in as one verification account with a secret token, and run from a workflow started by hand
-2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.9); Shubham approved building the token sign-in on 2026-10-19; reviewed and accepted by Shubham on 2026-10-21.
+2026-10-19 · Accepted under the maintainer's M10 autodrive (M10.9); the maintainer approved building the token sign-in on 2026-10-19; reviewed and accepted by the maintainer on 2026-10-21.
 
 ADR-095 item 11 adds a verification run against the live site with "a dedicated verification account that signs in with a secret token". The live site otherwise signs in only with Google, so this is a second way in, kept as narrow as it can be:
 
@@ -1353,7 +1352,7 @@ ADR-095 item 11 adds a verification run against the live site with "a dedicated 
 Considered: a Google account kept for testing (needs a browser and Google's consent screen in CI), and a long-lived Better Auth session copied into a secret (it would be a real user's session and expire after a week).
 
 ### ADR-105: A fixed support or prescribed displacement may hold edges, from the mesh segments along them that mesh.bin now keeps; edges are drawn wide to be picked
-2026-10-21 · Accepted under the maintainer's M9 autodrive (M9.10); Shubham asked for the feature ("Yes Build necessary feature") on 2026-10-21 so that V-23, NAFEMS LE10, could be built.
+2026-10-21 · Accepted under the maintainer's M9 autodrive (M9.10); the maintainer asked for the feature ("Yes Build necessary feature") on 2026-10-21 so that V-23, NAFEMS LE10, could be built.
 
 NAFEMS LE10 (V-23) holds a thick plate in z on one line, the mid-plane line of its outside face, and ClearFEA could only hold faces. Choices:
 
@@ -1368,14 +1367,14 @@ NAFEMS LE10 (V-23) holds a thick plate in z on one line, the mid-plane line of i
 Not done: supports on vertices (points), and edges on frictionless or elastic supports. Edge loads (a force on a line) are not part of this.
 
 ### ADR-106: The closed beta's solver runs on one always-on VPS; the AWS launcher is parked until production
-2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
+2026-10-22 · Accepted by the maintainer on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
 
-Shubham decided on 2026-10-22 to move the closed beta's solver off AWS: light use cost more than $1.50 a day on Fargate, and machines were started repeatedly while a job waited. The proposal:
+The maintainer decided on 2026-10-22 to move the closed beta's solver off AWS: light use cost more than $1.50 a day on Fargate, and machines were started repeatedly while a job waited. The proposal:
 
-1. **One Contabo Cloud VPS 8** (8 vCPU, 24 GB, NVMe), monthly plan paid in advance, always on, about $17 a month. It pulls work from the API; it opens no inbound port except SSH by key. Nothing creates or replaces a VPS automatically (Shubham, 2026-10-22): when the VPS stops checking in, the admin dashboard raises an alert and the admin restarts it by hand.
+1. **One cloud VPS** (8 vCPU, 24 GB, NVMe), monthly plan paid in advance, always on, about $17 a month. It pulls work from the API; it opens no inbound port except SSH by key. Nothing creates or replaces a VPS automatically (the maintainer, 2026-10-22): when the VPS stops checking in, the admin dashboard raises an alert and the admin restarts it by hand.
 2. **Cloudflare stays.** The Worker, D1 and R2 keep the site, API, records and files; the job protocol, presigned file links, metering and the run record do not change.
 3. **A third machine mode, `MACHINES=vps`,** beside local and cloud: no launcher; a job is refused with a plain message when the VPS has not checked in for 2 minutes.
-4. **AWS is off and deleted.** Shubham turned AWS solving off until the VPS is live and asked for the AWS resources to be deleted (2026-10-22); he deletes the `clearfea` stack and its images in the AWS console (DEPLOYMENT.md), since the repository's only AWS access is the deploy role inside that stack. The launcher code and the stack template stay in the repository, unused, for production later; `deploy.yml` no longer builds or registers an AWS image. Any code that starts AWS machines is reviewed by the maintainer before it is used again.
+4. **AWS is off and deleted.** The maintainer turned AWS solving off until the VPS is live and asked for the AWS resources to be deleted (2026-10-22); he deletes the `clearfea` stack and its images in the AWS console (DEPLOYMENT.md), since the repository's only AWS access is the deploy role inside that stack. The launcher code and the stack template stay in the repository, unused, for production later; `deploy.yml` no longer builds or registers an AWS image. Any code that starts AWS machines is reviewed by the maintainer before it is used again.
 5. **Product text changes.** "Beta compute: one fresh on-demand machine per job, destroyed afterwards" becomes "one fresh container per job on a shared solver host"; "Hosted closed beta" names the VPS instead of AWS Fargate. Amends ADR-095 items 6 to 8, ADR-099 and ADR-100.
 6. **Usage only.** During the closed beta the wallet shows usage (machine time, storage) and refuses nothing for its balance, as self-hosting mode does (ADR-084); metering and the ledger keep running.
 
@@ -1384,7 +1383,7 @@ Why the machines kept starting (from the Machine logs run 39760502011 and the co
 Risks: a single machine (mitigated by a rebuild script, an offline alert and jobs waiting in the queue), shared vCPUs (limits and estimates measured on the VPS, steal time shown), untrusted STEP files parsed on the host (container hardening, ADR-107).
 
 ### ADR-107: A compute manager runs one hardened container per job in a light lane and a solve lane
-2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
+2026-10-22 · Accepted by the maintainer on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
 
 1. **Manager.** A small Python service in `worker/` (about 0.5 vCPU, 512 MB) claims jobs through the existing claim API (ADR-004) and runs the existing worker for that one job in a fresh container; the container does file transfers and heartbeats as today. The manager holds no state of record.
 2. **Lanes.** Light lane: import, mesh and report jobs, 1 vCPU, 4 GB, one at a time. Solve lane: solve jobs, 6 vCPU, 17 GB, one at a time. 0.5 vCPU and 2.5 GB stay with the OS, Docker and the page cache. CPUs are pinned per lane (`cpuset`); memory limits are hard, with no swap for job containers. Starting values; M12.6 measures them.
@@ -1395,27 +1394,27 @@ Risks: a single machine (mitigated by a rebuild script, an offline alert and job
 Considered: three long-running services with fixed cores (a crash or leak in one solve would affect the next, and users' files would share a process); several small solve lanes (decided after the benchmark, since SPOOLES must stay single-threaded and PaStiX's thread scaling is not measured).
 
 ### ADR-108: Crashes are classified and only platform faults are retried
-2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
+2026-10-22 · Accepted by the maintainer on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
 
-Each job keeps an attempt count. A container killed from outside, a manager restart or a VPS reboot re-queues the job, at most twice, uncharged; then it fails as a platform fault. Setup errors and Gmsh failures on the user's geometry are not retried. Out of memory inside the lane limit is not retried ("more RAM" does not exist on one host): it is recorded with the peak memory and charged by ADR-033's rule. A PaStiX crash is retried once with SPOOLES when the model is under SPOOLES's element limit, since it gives the same answers (ADR-048); the run record names the solver actually used (approved by Shubham, 2026-10-22). The manager stops claiming when the scratch disk has under 20 GB free. Extends ADR-033's failure classes.
+Each job keeps an attempt count. A container killed from outside, a manager restart or a VPS reboot re-queues the job, at most twice, uncharged; then it fails as a platform fault. Setup errors and Gmsh failures on the user's geometry are not retried. Out of memory inside the lane limit is not retried ("more RAM" does not exist on one host): it is recorded with the peak memory and charged by ADR-033's rule. A PaStiX crash is retried once with SPOOLES when the model is under SPOOLES's element limit, since it gives the same answers (ADR-048); the run record names the solver actually used (approved by the maintainer, 2026-10-22). The manager stops claiming when the scratch disk has under 20 GB free. Extends ADR-033's failure classes.
 
 ### ADR-109: Each job attempt keeps its statistics, and the host reports its load
-2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
+2026-10-22 · Accepted by the maintainer on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
 
 `job_stats` holds one row per attempt: queue wait, time per stage, nodes, elements, degrees of freedom, solver, peak memory, average and peak CPU, disk written, exit code or signal, out-of-memory flag, attempt, host and image version. Container stats are sampled every 5 s and sent with the heartbeats; the summary is written at the end. `host_stats` holds CPU, steal time, load, memory, disk and containers every 30 s, kept 14 days. Admin-only, like the admin page.
 
 ### ADR-110: The worker image reaches the VPS from a registry and updates between jobs
-2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
+2026-10-22 · Accepted by the maintainer on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
 
 `deploy.yml` builds the worker image when `worker/` or `packages/spec/` changes (as M10.8 does for ECR) and stores it as a compressed `docker save` archive in R2 under the image's content hash. The repository stays private and AWS is deleted, so neither GitHub's free public registry nor ECR fits; R2 charges no egress and is already in use. The API publishes the expected image and hands the manager a presigned link; the manager downloads and loads it between jobs. Each job starts a fresh container, so an update never interrupts a running job. A pinned tag in the manager's environment rolls back.
 
 ### ADR-111: Machines and CI get through Cloudflare Access with one service token
-2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
+2026-10-22 · Accepted by the maintainer on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
 
-Shubham put `clearfea.triyalabs.com` behind Cloudflare Access to keep the beta out of crawlers' sight. Since then the deploy health check (runs 27 to 29) and every solver machine got Access's login page. A Service Auth policy on the Access application admits one service token; the worker, the manager, the deploy health check, the Live checks workflow and the harness send `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The worker treats a non-JSON answer as "blocked by Cloudflare Access" and backs off instead of crashing. Share links work only for people Access admits until the public beta. The web app says when the Access sign-in has expired.
+The maintainer put `clearfea.triyalabs.com` behind Cloudflare Access to keep the beta out of crawlers' sight. Since then the deploy health check (runs 27 to 29) and every solver machine got Access's login page. A Service Auth policy on the Access application admits one service token; the worker, the manager, the deploy health check, the Live checks workflow and the harness send `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The worker treats a non-JSON answer as "blocked by Cloudflare Access" and backs off instead of crashing. Share links work only for people Access admits until the public beta. The web app says when the Access sign-in has expired.
 
 ### ADR-112: Polling backs off, and the API limits what one user can queue
-2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
+2026-10-22 · Accepted by the maintainer on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
 
 Four screens polled every 1.5 to 2 s with no back-off, also from hidden tabs and while a job only waited; the machine-wait note added a poll every 5 s that read four tables; every request that was not a GET ran the launcher; every claim ran the lost-job sweep. Instead: one polling hook (2 s doubling to 30 s, reset on change, paused in hidden tabs, one request in flight, stopped at a final state), a `retryAfter` hint and the queue position in the job status answer, the launcher only after routes that queue a job, the lost-job sweep only in the cron. Limits as settings: 2 jobs waiting per user per lane, 1 running per user per lane, 30 runs per user per day, a queue cap of 20, 120 requests per user per minute (Workers rate limiting), a 12-hour ceiling on any stop limit.
 
@@ -1428,46 +1427,46 @@ As checked at the M11 close (2026-10-22): each check of a solving run read the l
 Since M24.33 (ADR-396) the wait stops growing at 5 s while the API answers for a job, so the 30 s above hold only for a check that failed or that follows no job, and the 20-minute solve is 253 checks.
 
 ### ADR-113: The admin page becomes a dashboard with an event log and exports
-2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
+2026-10-22 · Accepted by the maintainer on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
 
-Tabs: Overview, Jobs and runs, Users, Events, Settings, Costs. An `events` table records sign-ins and refusals, job failures and retries, manager and host events, and every admin action. Every table filters by date, user and status and exports to CSV and .xlsx (a small permissively licensed library, pinned). Alerts show on the dashboard only (Shubham, 2026-10-22). The dashboard shows run statistics and failure messages for support, not users' project names, models or results, under the privacy rule in this file (confirmed by Shubham, 2026-10-22).
+Tabs: Overview, Jobs and runs, Users, Events, Settings, Costs. An `events` table records sign-ins and refusals, job failures and retries, manager and host events, and every admin action. Every table filters by date, user and status and exports to CSV and .xlsx (a small permissively licensed library, pinned). Alerts show on the dashboard only (the maintainer, 2026-10-22). The dashboard shows run statistics and failure messages for support, not users' project names, models or results, under the privacy rule in this file (confirmed by the maintainer, 2026-10-22).
 
 As built (M13.1 to M13.5, ADR-125, ADR-127 to ADR-130, and the M13 close): Jobs and runs filters by status, type, user and UTC day (`/api/admin/jobs` gained `?since=`), Events by kind, level, user and UTC day; Users and Costs are per month and Export takes any range of days; the Users, Settings and Costs tables are short enough to read whole.
 
 ### ADR-114: Users have projects in folders, and deleted items go to a trash
-2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions). Supersedes ADR-038's "one project per user holds the system".
+2026-10-22 · Accepted by the maintainer on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions). Supersedes ADR-038's "one project per user holds the system".
 
 A `folders` table (owner, parent, name); projects gain a folder, `deleted_at`, `last_opened_at` and a thumbnail captured in the viewer; geometries and simulations always belong to a project. A migration moves each user's work into "My first project". Delete is soft; the storage sweep purges items in the trash after 30 days and removes their R2 files. The unit system stays per project. No sharing between users (team workspaces are a non-goal).
 
 As built in M14.1 (migration 0029): `folders` (owner, parent, name, `deleted_at`); `projects` gained `folder_id`, `deleted_at`, `last_opened_at` and `thumbnail_at` (the time the viewer stored `owners/<owner>/projects/<id>/thumbnail.png`; the key is derived, like a geometry's files). Each existing "My project" became "My first project", a user with work but no project got one, and every geometry and simulation went into its owner's oldest project. `geometries.project_id` and `simulations.project_id` stay nullable columns (making them NOT NULL would mean rebuilding tables that others reference); instead triggers refuse a null project, a project, folder or parent folder of another owner, and a simulation outside its geometry's project, so a slip in the data-access layer fails loudly rather than crossing users. Folder links have no `ON DELETE` action: the M14.2 purge removes contents before their folder. Until the home page opens a chosen project (M14.3), uploads go into the user's oldest project outside the trash.
 
 ### ADR-115: The workbench tree follows the SimScale flow, with many meshes and many runs per simulation
-2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions). Amends ADR-027 and ADR-047.
+2026-10-22 · Accepted by the maintainer on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions). Amends ADR-027 and ADR-047.
 
-Project, Geometries, Simulations; under each simulation: Geometry, Analysis type, Coordinate systems, Materials, Bonds, Boundary conditions, Meshes, Simulation control, Runs, with Results under each run, and a job status strip. A simulation has named meshes with their own settings (still reused by settings hash); a run picks a mesh and its simulation control. Any change, to the mesh, the simulation control, loads, supports or materials, followed by Run makes a new run of the same simulation (Shubham, 2026-10-22); each run keeps its frozen snapshot as before, and the run list shows what changed from the previous run beside its maximum values.
+Project, Geometries, Simulations; under each simulation: Geometry, Analysis type, Coordinate systems, Materials, Bonds, Boundary conditions, Meshes, Simulation control, Runs, with Results under each run, and a job status strip. A simulation has named meshes with their own settings (still reused by settings hash); a run picks a mesh and its simulation control. Any change, to the mesh, the simulation control, loads, supports or materials, followed by Run makes a new run of the same simulation (the maintainer, 2026-10-22); each run keeps its frozen snapshot as before, and the run list shows what changed from the previous run beside its maximum values.
 
 ### ADR-116: Local coordinate systems in the spec, the deck and the results
-2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions). Physics-critical.
+2026-10-22 · Accepted by the maintainer on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions). Physics-critical.
 
 Cartesian systems (origin and two directions) give load and support directions; result components can be shown in a Cartesian or cylindrical system (radial and hoop stress). A spec version bump; the deck generator rotates directions itself or writes CalculiX's transform for held directions (checked against the CalculiX manual before building); new verification cases and coverage rows land with it.
 
 ### ADR-117: STEP files are previewed in the browser; the server import stays the face authority
-2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
+2026-10-22 · Accepted by the maintainer on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
 
 The upload screen opens the STEP file in a web worker with OpenCASCADE compiled to WebAssembly (occt-import-js, LGPL, pinned) for an instant picture, the unit from the header, bodies, bounding box and volume, and refuses a broken or empty file before upload. Loads and supports stay attached to the faces of the server's Gmsh import, since a second OpenCASCADE build can number faces differently; STEP import and meshing stay on the server. A spike checks whether face numbers match on every test model, as information only.
 
 ### ADR-118: The results ribbon groups filters, animation, view, capture and result tools
-2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
+2026-10-22 · Accepted by the maintainer on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
 
 Animation of the deformed shape for static runs and of each mode (play, pause, speed, scale), legend control (fixed range, band count, colour map), statistics with locations, cut plane, iso-surface and threshold, probes, screenshot and video capture (the browser's MediaRecorder), saved views, downloads. Display only: no result value is computed differently.
 
 ### ADR-119: One set of design tokens and components for the web app
-2026-10-22 · Accepted by Shubham on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
+2026-10-22 · Accepted by the maintainer on 2026-10-22 ("All ADR are accepted", with his answers to the plan's questions).
 
 Colours, type, spacing and radii as tokens for light and dark; one icon set under a permissive licence, pinned; shared empty states, loading skeletons and toasts. Screenshots of every changed screen go to the maintainer for review.
 
 ### ADR-120: VPS mode in the API: host check-ins, a refusal while the host is silent, the queue per lane and a usage-only wallet
-2026-10-22 · Recorded with M12.4; it builds ADR-106 items 3 and 6, which Shubham accepted on 2026-10-22, and changes nothing he has not decided.
+2026-10-22 · Recorded with M12.4; it builds ADR-106 items 3 and 6, which the maintainer accepted on 2026-10-22, and changes nothing he has not decided.
 
 1. **Three machine modes.** `MACHINES` is `cloud` (the AWS launcher, parked, ADR-106 item 4), `vps` (the always-on solver host) or anything else for the local worker (`machineMode` in `apps/api/src/db/machines.ts`). Only `cloud` runs the launcher. `vps`, like `cloud`, offers runs only the cloud sizes switched on (standard; the size sets the estimate and rate, the element limits stay at 16 GB until M12.6 measures the host, ADR-107 item 5).
 2. **Host check-ins.** The compute manager (M12.1) calls `POST /internal/hosts/check-in` with the worker token and `{ host, managerVersion }` (`HostCheckIn` in `jobs.schema.json`) at start and every 30 s, whatever its lanes are doing; the answer is `{ intervalSeconds: 30 }`. A separate call, not the claim, since a manager with both lanes busy claims nothing for hours. Migration 0028 adds `hosts` (name, first and last check-in, manager version); a check-in after more than 120 s of silence starts a new "up since". The route is accepted in every mode.
@@ -1476,7 +1475,7 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 5. **Usage-only wallet.** With `MACHINES=vps` no balance refuses a mesh or run (`balanceRefuses`, also false in self-hosting mode); jobs are still metered and charged to the ledger. `WalletResponse.usageOnly` is true, and the wallet page shows "Used" and the machine time with a table of what was used, without the balance, the grants or the balance column.
 
 ### ADR-121: The compute manager as built: lanes as worker ids, the job passed in, users taking turns
-2026-10-22 · Recorded under Shubham's autodrive for M11 to M17 (M12.1). Details ADR-107.
+2026-10-22 · Recorded under the maintainer's autodrive for M11 to M17 (M12.1). Details ADR-107.
 
 1. **Lanes claim as workers.** The manager (`python -m clearfea_worker manager`, `worker/clearfea_worker/manager/`) claims through the existing route with one worker id per lane, `<host>-solve` for solve jobs and `<host>-light` for no-op, import, mesh and report jobs, and no machine size. One id per lane, because a claim fails the jobs its worker id still holds (M8.4): a light-lane claim under a shared id would fail the running solve. Each claim names the software of the image that will run the job, read once per image by running `python -m clearfea_worker software` in a short container without network (ADR-032).
 2. **The job is passed in.** The claimed job goes into its container as `CLEARFEA_JOB`, gzip-compressed JSON in base64 (one environment string holds 128 KiB; a job is a few kilobytes, and a larger one fails as `container_start_failed`). The container runs `python -m clearfea_worker job`, the existing `run_job` for that one job under the lane's worker id: downloads, work, uploads, heartbeats, cancel and stop limit, and its own outcome. Copying a file into a created container was tried and dropped: Docker copies an image folder's contents over a new volume at start, which hid the copied file.
@@ -1489,7 +1488,7 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 9. **Locally.** `CLEARFEA_RUNNER=manager` makes `make verify` and `make e2e` run the manager (Compose profile `manager`) instead of the worker, the job containers on the host network as the worker is on Linux. `make dev` and CI keep the worker. The manager's settings are environment variables (`docs/ARCHITECTURE.md` section 8); M12.5 writes the VPS's.
 
 ### ADR-122: Crash handling as built: the API re-queues machine faults, the worker falls back to SPOOLES in the same job
-2026-10-22 · Recorded under Shubham's autodrive for M11 to M17 (M12.2). Details ADR-108.
+2026-10-22 · Recorded under the maintainer's autodrive for M11 to M17 (M12.2). Details ADR-108.
 
 1. **The API decides a retry.** A job a fault of the machine ended is queued again by the API, in the completion route and in the lost-job sweep, so the compute manager, the local worker and anything else that claims share one rule. Machine faults are `worker_lost` (no heartbeat for the timeout, or its worker asked for a job while still holding it: a manager restart or a VPS reboot), `container_exited` (the container was killed from outside) and `container_start_failed`. Not retried: out of memory (ADR-108), `job_timeout` (a job that stopped answering for 13 hours would take 13 more), whatever the worker itself reports (a deck CalculiX refuses, a Gmsh failure, missing outputs), and a job its owner or its stop limit asked to stop. A job gets three tries (`MAX_ATTEMPTS`, the first and at most two more); the third machine fault ends it.
 2. **Queued again in place.** The same job row goes back to `queued` with `attempt` counted up (migration 0030) and its claim, stage, heartbeat and software cleared; it keeps its creation time, so it goes back to the front of its queue, and its geometry, mesh or run stays importing, meshing or solving. Nothing is charged for the stopped try and its time is not kept on the job (M12.3's `job_stats` keeps one row per attempt). The job's log gets one line ("Try 1 of 3 stopped because the machine working on it stopped unexpectedly (container_exited), a fault in ClearFEA, not in your setup. Nothing is charged for it, and the job is queued again."), which a run shows in its solver log. The stop limit counts from each try's claim. A job that ends on its last try says what stopped it and on how many tries, and is not charged.
@@ -1498,7 +1497,7 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 5. **Peak memory.** `Metering.peakMemoryBytes` carries the largest resident memory the worker measured of the solver (the larger of the two solves after a fallback), or, when the kernel killed a job container at its memory limit, that limit, which the manager reads from the container. It is stored as `jobs.peak_memory_bytes`, and a run that ran out of memory says "It used 16.8 GiB at its peak." Out of memory stays charged by ADR-082's rule.
 6. **A full scratch disk stops claims.** With `CLEARFEA_SCRATCH_PATH` set (a folder on the disk of Docker's volumes, mounted into the manager), a lane claims nothing while that disk has less than `CLEARFEA_SCRATCH_MIN_FREE` (20g) free, and logs why; it looks again every 60 s. Unset, the disk is not checked, as on a development machine. M12.5 mounts Docker's data root and sets it; the dashboard alert is M13's.
 ### ADR-123: Statistics as built: a row per try from the API, container figures from the manager, the host's load in the check-in
-2026-10-22 · Recorded under Shubham's autodrive for M11 to M17 (M12.3). Details ADR-109; statistics are for support only (his answer 8).
+2026-10-22 · Recorded under the maintainer's autodrive for M11 to M17 (M12.3). Details ADR-109; statistics are for support only (his answer 8).
 
 1. **One row per try, kept by the API.** `job_stats` (migration 0031) gets a row when a worker claims a job (`startTry`), numbered from 1, waiting since the job's creation or since its previous try ended. Every worker, not only the compute manager, gets one. The job's completion and the lost-worker sweep end the row (`endTry`) with how the try ended, before anything can re-queue the job (M12.2, ADR-122), so a retried job keeps one row per try. Rows are found by job and worker id, so a later try under another lane or host never takes an earlier try's figures.
 2. **Stage times from the heartbeats.** The worker already names its stage in every heartbeat (every 5 s), so the API adds the time spent in the stage it leaves when a heartbeat names a new one, and writes only then; `starting` is the claim to the first heartbeat. Times are therefore good to about 5 s, enough for support, and a crashed container still leaves the stages it reached. The worker reports nothing new, so its completion is unchanged.
@@ -1509,7 +1508,7 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 
 
 ### ADR-124: The projects home's API as built: one listing, trash by time, purge in the storage sweep, duplicates without results
-2026-10-22 · Recorded under Shubham's autodrive for M11 to M17 (M14.2). Details ADR-114. ADR-123 is M12.3's.
+2026-10-22 · Recorded under the maintainer's autodrive for M11 to M17 (M14.2). Details ADR-114. ADR-123 is M12.3's.
 
 1. **One listing.** `GET /api/projects` answers every folder and project of the user, those in the trash included, with `trashRetentionDays`; the home page (M14.3) builds Recent, the folder tree and the trash from it. A user has tens of items, not thousands, so no paging. `/api/project` stays the user's oldest project outside the trash for the workbench until M14.3 opens a chosen one. `POST /api/projects/:id/opened` records Recent.
 2. **Changes.** `PATCH /api/projects/:id` renames, moves (`folderId`, null for the top) and sets the unit system; `PATCH /api/folders/:id` renames and moves, never into itself or a folder inside it (checked in the same statement). Names are trimmed, 1 to 120 characters. Nothing in the trash is changed until it is restored (409).
@@ -1519,17 +1518,17 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 6. **A simulation's own project.** Report options, the report's project name and unit system, and a share link's unit system come from the simulation's own project. `GET /api/geometries` and `GET /api/simulations` take `?projectId=`, and an upload goes into the project named by `?projectId=` (refused, 404, for one in the trash or not the user's), else the oldest project outside the trash.
 
 ### ADR-125: The event log as built: one table written where things happen, host silence found by the cron, kept
-2026-10-22 · Recorded under Shubham's autodrive for M11 to M17 (M13.1). Details ADR-113.
+2026-10-22 · Recorded under the maintainer's autodrive for M11 to M17 (M13.1). Details ADR-113.
 
 1. **One `events` table** (migration 0033): time, kind, level (info, warning, error), the user, job and host it concerns, one plain line and a JSON detail. Kinds: `sign_in`, `sign_in_refused`, `job_failed`, `job_retried`, `host_online`, `host_offline`, `manager_started`, `admin_action`. Written by `apps/api/src/db/events.ts` from the place where each happens, not by a trigger, so each line can say what happened in plain words.
 2. **Sign-ins.** Google: Better Auth's `session.create.after` hook records the sign-in; a refusal at user or session creation records the address and why (not invited, or not verified by Google) before it refuses. Password (local): a sign-in, or a refusal naming the user when the login exists; a login that names nobody is not recorded, since it may be a password typed in the wrong box. The verification token: its sign-ins and wrong tokens.
 3. **Jobs.** Every job that ends failed, from the complete route, the lost-worker sweep and the launcher: info when the user's setup or file caused it, an error when ClearFEA did, with the cause, the try and the failure message for support. Each try a machine fault ended and that was queued again (ADR-122) is a warning. Successes, cancels and stop limits are not events; `job_stats` has them.
-4. **The solver host.** A check-in from a host never seen, or seen last more than 120 s ago, records `host_online`. The per-minute cron records `host_offline` once for a host silent for 120 s (no offline event since its last check-in); nothing restarts the host (Shubham's answer 2). The manager now sends `startedAt` (when it started) in each check-in; a new value while the host stays online records `manager_started`. An older manager without it still checks in.
+4. **The solver host.** A check-in from a host never seen, or seen last more than 120 s ago, records `host_online`. The per-minute cron records `host_offline` once for a host silent for 120 s (no offline event since its last check-in); nothing restarts the host (the maintainer's answer 2). The manager now sends `startedAt` (when it started) in each check-in; a new value while the host stays online records `manager_started`. An older manager without it still checks in.
 5. **Admin actions.** Each admin route that changes something records who did what: invites, removals, machine sizes, the machine-hours cap; M13.3's settings will do the same. A refused change is not recorded.
 6. **Read and kept.** `GET /api/admin/events`, newest first, filters by `?kind=`, `?level=`, `?user=`, `?since=` and `?before=` (times, `before` also pages), `?limit=` up to 500; the admin only. Events are kept: an audit trail is not purged, and a closed beta writes a few hundred rows a day at most. Privacy as ADR-113: ids, addresses and failure messages, never a project's name, model or results.
 
 ### ADR-126: The projects home page as built: client-side views of the one listing, a page per project, a thumbnail drawn on import
-2026-10-22 · Recorded under Shubham's autodrive for M11 to M17 (M14.3). Details ADR-114 and ADR-124.
+2026-10-22 · Recorded under the maintainer's autodrive for M11 to M17 (M14.3). Details ADR-114 and ADR-124.
 
 1. **Addresses.** `/app` opens the projects home and `/app/p/<id>` that project's workbench; moving between them changes the address in the page (the browser's back button goes back) and the workbench starts fresh for each project. A project that is not the user's, or is in the trash, opens a page that says so with the way home. The web app no longer uses `/api/project`; the route stays for older clients.
 2. **Views in the browser.** Recent (the 12 projects opened last), My projects with the folder tree, the Trash and a search over every folder are worked out in the browser from `GET /api/projects`, which is read again after every change. Folders come before projects; the order is last opened, name (numbers in order), last modified or created. A grid of thumbnails or a list; the choice is not kept between visits. The home opens on Recent once the user has opened a project, else on the top of My projects.
@@ -1538,17 +1537,17 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 5. **Each browser test starts its own project** from the home (`apps/web/e2e/home.ts`), so tests that share a user no longer share a project.
 
 ### ADR-127: The dashboard shell as built: an Overview with pause and resume, every user's jobs with cancel and re-queue, the event log
-2026-10-22 · Recorded under Shubham's autodrive for M11 to M17 (M13.2). Details ADR-113; changes nothing he has not decided.
+2026-10-22 · Recorded under the maintainer's autodrive for M11 to M17 (M13.2). Details ADR-113; changes nothing he has not decided.
 
 1. **Tabs.** The admin page becomes a dashboard with Overview, Jobs and runs, Events, and Access and machines (the allowlist, users, machine sizes and solver machines as before, until M13.3 splits them into Users and Settings and adds Costs). It stays drawn over the workbench, opened from the status bar.
-2. **Overview** (`GET /api/admin/overview`). The alerts; the solver host from its check-ins with its latest load sample of the last 10 minutes (CPU, load, memory, disk, job containers); the queue's state with Pause and Resume; and each lane (solve, light) with its running and waiting jobs: type, owner's address, try, time since, worker or place in the queue. It is checked again through the web app's one polling loop (ADR-112: 2 s doubling to 30 s while nothing changes, paused in hidden tabs); Jobs and runs and Events are read when opened, filtered or refreshed. Alerts show on the dashboard only (Shubham's answer 6): no solver host has checked in, the host is silent (restart it by hand; nothing starts a new VPS, his answer 2), the queue is paused. M13.5 adds disk, memory and failure alerts.
+2. **Overview** (`GET /api/admin/overview`). The alerts; the solver host from its check-ins with its latest load sample of the last 10 minutes (CPU, load, memory, disk, job containers); the queue's state with Pause and Resume; and each lane (solve, light) with its running and waiting jobs: type, owner's address, try, time since, worker or place in the queue. It is checked again through the web app's one polling loop (ADR-112: 2 s doubling to 30 s while nothing changes, paused in hidden tabs); Jobs and runs and Events are read when opened, filtered or refreshed. Alerts show on the dashboard only (the maintainer's answer 6): no solver host has checked in, the host is silent (restart it by hand; nothing starts a new VPS, his answer 2), the queue is paused. M13.5 adds disk, memory and failure alerts.
 3. **Pause and resume** (`PUT /api/admin/queue-paused`, migration 0034's `queue_paused` setting). While paused no worker claims a job, so nothing new starts; jobs already running finish, and new jobs still queue and wait (users are not refused, since a pause is for maintenance such as updating the solver host). The cloud launcher starts no machine while paused. Each change is an admin action in the event log; pausing a paused queue records nothing.
 4. **Jobs and runs** (`GET /api/admin/jobs`, filters `?status=` with `active`, `?type=`, `?user=`, `?before=`, `?limit=` up to 500). Every user's jobs newest first, with the owner's address, status, try, worker, peak memory, billed time and failure cause; a job's details show what its user was told, its tries' statistics (M12.3) and its log (`GET /api/admin/jobs/{id}/log`, read with the owner's id through the owner-scoped log reader). Ids, addresses, statistics and failure messages for support, never a project's name, model or results (ADR-113).
 5. **Cancel** (`POST /api/admin/jobs/{id}/cancel`): a queued, claimed or running job ends at once as failed, cause `cancelled_by_admin`, a platform fault, so it is never charged; its geometry, mesh or run says the administrator stopped it and what to do again. A worker still on it is told to stop by its next heartbeat, and its late report is refused. Its try ends in `job_stats`. Unlike the owner's cancel (ADR-085), it does not wait for the worker, since the admin uses it for a job that should not go on. It is recorded as an admin action with the job, not as `job_failed`, so an admin's cancel does not count as a failure of the platform (ADR-125 item 3 keeps cancels out of the job events).
-6. **Re-queue** (`POST /api/admin/jobs/{id}/requeue`): only a claimed or running job not being stopped, for a worker that hangs: it is taken from its worker and queued again as a machine fault is (ADR-122), uncharged, its try ended, a line in its log, `job_retried` recorded with cause `requeued_by_admin`, and the admin action. Its record keeps waiting. The admin may do this after the automatic tries are used up. A failed or finished job is not queued again: any change or new attempt is a new run by its owner (Shubham's answer 10), and a frozen run's record is never reopened.
+6. **Re-queue** (`POST /api/admin/jobs/{id}/requeue`): only a claimed or running job not being stopped, for a worker that hangs: it is taken from its worker and queued again as a machine fault is (ADR-122), uncharged, its try ended, a line in its log, `job_retried` recorded with cause `requeued_by_admin`, and the admin action. Its record keeps waiting. The admin may do this after the automatic tries are used up. A failed or finished job is not queued again: any change or new attempt is a new run by its owner (the maintainer's answer 10), and a frozen run's record is never reopened.
 
 ### ADR-128: The dashboard's Users, Settings and Costs tabs as built: every setting edited within a range and logged, and each month's use beside the beta's fixed costs
-2026-10-22 · Recorded under Shubham's autodrive for M11 to M17 (M13.3). Details ADR-113; changes nothing he has not decided.
+2026-10-22 · Recorded under the maintainer's autodrive for M11 to M17 (M13.3). Details ADR-113; changes nothing he has not decided.
 
 1. **Tabs.** Overview, Jobs and runs, Users, Events, Settings, Costs, in ADR-113's order. Access and machines (ADR-127 item 1) is gone: its allowlist and users went to Users, its machine sizes and solver machines (or, with `MACHINES=vps`, the solver host) to Settings.
 2. **Users.** The allowlist and the users as before (ADR-097), each user now with their jobs and failed jobs that finished this calendar month (UTC) beside their machine time. Statistics only, for support (ADR-113).
@@ -1557,7 +1556,7 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 5. **Costs** (`GET /api/admin/costs?month=YYYY-MM`, this month by default, the last twelve months offered). One calendar month in UTC: jobs (counted in the month they finished), runs solved, billed machine time and the credits charged for jobs and storage (ledger entries written in the month), in all, by user (users with anything in the month, most machine time first, with their share) and by job type. Beside them the beta's fixed costs, two new settings in US cents (migration 0035): `solver_host_monthly_cents` (1700, the Contabo VPS 8 of ADR-106 item 1) and `platform_monthly_cents` (500, Cloudflare Workers Paid, docs/ARCHITECTURE.md section 7), and those spread over the month's machine hours and runs solved. The fixed costs are today's settings, also for past months; they are what the admin pays, shown to the admin only, and they charge nobody: wallets show usage only (ADR-106 item 6). Users' stored bytes are not measured here (it lists every R2 object of every user); the storage charges are.
 
 ### ADR-129: The dashboard's export as built: the API writes every table as CSV or .xlsx for a range of days, one workbook for all
-2026-10-22 · Recorded under Shubham's autodrive for M11 to M17 (M13.4). Details ADR-113's "exports to CSV and .xlsx"; changes nothing he has not decided.
+2026-10-22 · Recorded under the maintainer's autodrive for M11 to M17 (M13.4). Details ADR-113's "exports to CSV and .xlsx"; changes nothing he has not decided.
 
 1. **Written by the API** (`GET /api/admin/export/<table>.csv`, `/<table>.xlsx`, or `/all.xlsx` for every table as the sheets of one workbook), admin only like every admin route. Not chosen: building the files in the browser as the run export does (ADR-057): the tables are already rows in D1, the list routes page at 500 rows, and a file from one request is also usable with curl. A table of more than 50,000 rows is refused with "choose a shorter range" rather than cut, which keeps one export within a Worker's CPU and memory; the beta is far below that.
 2. **Range of days.** `?from=` and `?to=` are days (`YYYY-MM-DD`, UTC), both included; this month so far by default, as the Export tab starts. Each table's rows are picked by the time that defines it: jobs by creation, tries by claim, events and host load by their time, and users and costs by the jobs that finished and charges written in the range, as the Users and Costs tabs count a month (`listUsers` and `usageBetween` take the range). The invited addresses and the settings are as of now, and their file is named by today. The tabs' other filters (status, kind, level) are not applied: the spreadsheet filters them, and the heading row carries a filter.
@@ -1568,9 +1567,9 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 7. **The Export tab** follows Costs: the two days, a button per table and format, and "Every table in one Excel workbook". The browser fetches the file (so a refusal shows its text and an expired Access sign-in is named, ADR-111) and saves it under the name the API gives. E-08 downloads the jobs CSV and the workbook and has a backwards range refused.
 
 ### ADR-130: The dashboard's alerts as built: worked out on each read from the host's last sample and the tries of a window, with thresholds as settings
-2026-10-22 · Recorded under Shubham's autodrive for M11 to M17 (M13.5). Details ADR-113's alerts; changes nothing he has not decided.
+2026-10-22 · Recorded under the maintainer's autodrive for M11 to M17 (M13.5). Details ADR-113's alerts; changes nothing he has not decided.
 
-1. **Dashboard only** (Shubham's answer 6): the alerts are in `GET /api/admin/overview` beside ADR-127's no host, silent host and paused queue. No email, no push, and nothing restarts, replaces or starts a machine (his answer 2): each alert says what the admin does by hand.
+1. **Dashboard only** (the maintainer's answer 6): the alerts are in `GET /api/admin/overview` beside ADR-127's no host, silent host and paused queue. No email, no push, and nothing restarts, replaces or starts a machine (his answer 2): each alert says what the admin does by hand.
 2. **Worked out, not stored.** `alerts()` in `apps/api/src/routes/admin.ts` builds them on every read of the Overview from the latest data, so an alert clears by itself when its cause is gone or out of its window; there is nothing to acknowledge. The event log (ADR-125) stays the record of what happened.
 3. **Disk low** (`disk_low`, warning): the solver host's latest load sample of the last 10 minutes (ADR-127 item 2) has less free space than `alert_disk_free_bytes`, 30 GiB, 10 GiB before the manager's lanes stop claiming at `CLEARFEA_SCRATCH_MIN_FREE` (20 GiB, ADR-121 item 6). The disk is the one the manager reports (`CLEARFEA_HOST_DISK_PATH`, else `CLEARFEA_SCRATCH_PATH`).
 4. **Out of memory** (`out_of_memory`, warning): at least one try within the last `alert_window_hours` (24) had its container killed by the kernel (`job_stats.out_of_memory`, from the manager, ADR-108) or ended with cause `out_of_memory` (a solve stopped past its size, ADR-082). One is enough, since either means a lane's memory or a solver's element limit does not fit the host. The host's own available memory is shown on the Overview but raises nothing: a solve uses most of it by design.
@@ -1578,35 +1577,35 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 6. **Thresholds are settings** (migration 0036): the three rows form an Alerts group on the Settings tab (ADR-128), each change an admin action. The starting values are guesses for a beta of a few users on one VPS and are meant to be tuned there. Each alert names the latest job or the disk figures, never a project's name, model or results (ADR-113).
 
 ### ADR-131: The VPS as built: a bootstrap script, the manager under systemd, and an image updater beside it that loads the R2 archive between jobs
-2026-10-23 · Recorded under Shubham's autodrive for M11 to M17 (M12.5). Details ADR-106, ADR-107 and ADR-110; changes nothing he has not decided.
+2026-10-23 · Recorded under the maintainer's autodrive for M11 to M17 (M12.5). Details ADR-106, ADR-107 and ADR-110; changes nothing he has not decided.
 
 1. **The archive.** The deploy's Worker image job tags the image by its source, `src-` and 20 hex digits of a hash of the `worker/` and `packages/spec/` trees (the M10.8 scheme), and when R2 has no archive of that tag builds the image straight into a `docker save` file, compresses it with gzip and stores it as `worker-images/<tag>.tar.gz` in the site's bucket with its SHA-256 in the object's metadata (`infra/vps/worker-archive.sh`, through R2's S3 API with the existing presign token of DEPLOYMENT.md 1.7). ADR-110's "under the image's content hash" is this source hash: a build is not reproducible, so only a hash of the source finds an earlier build of the same code, and the SHA-256 checks the download. The newest three archives are kept (the current one always), so a pinned tag can roll back two deploys; an older one is built again by running the Deploy workflow from its commit.
 2. **The API names it.** The site job waits for the image job and writes the tag into the production configuration as `WORKER_IMAGE_TAG`, so the image the VPS is told to run is always the one built from the API's own commit. `GET /internal/worker-image` (worker token) answers `WorkerImage`: tag, size, SHA-256 and a presigned R2 GET valid 6 hours, or with `?tag=` the pinned tag's archive. Without R2 keys (`make dev`) the link is the API's own pass-through route, `GET /internal/worker-image/archive`. An archive without its SHA-256 is not offered.
 3. **An updater beside the manager, not in it.** ADR-110 has the manager load the image; as built a separate script does, `infra/vps/update-image.sh`, run by a systemd timer a minute after boot and every 5 minutes. It asks the API, and when that image is not loaded downloads it, checks its size and SHA-256, runs `docker load` and points `clearfea-worker:current` at it. The manager starts every job container from that tag's image id, so the next job runs the new image and a running job keeps its own, which is ADR-110's "between jobs" without any new code in the manager. The manager itself runs from the same image and is restarted onto a new one only when no job container runs (a restart would not stop a job, ADR-121 item 5, but would lose that job's statistics so far). Old tags are removed once no container uses them. `CLEARFEA_IMAGE_PIN` in the manager's environment file pins a tag (the rollback ADR-110 names). The script keeps the manager's Python free of Docker image transfers, and its decisions are visible in `journalctl -u clearfea-image-update`.
-4. **The manager under systemd.** `clearfea-manager.service` runs `docker run --rm` of `clearfea-worker:current manager` with the environment file `/etc/clearfea/manager.env` (mode 600, root only), as root with the Docker socket (it starts the job containers) but with every capability dropped, a read-only root, `no-new-privileges`, 1 GB and 256 processes, and Docker's data directory mounted read-only so `CLEARFEA_SCRATCH_PATH=/var/lib/docker` watches the scratch volumes' disk (ADR-108, ADR-130). `Restart=always` brings it back 10 s after any stop and it starts at boot; nothing restarts or replaces the VPS itself (Shubham, 2026-10-22).
-5. **Bootstrap.** `infra/vps/bootstrap.sh`, run once as root over SSH from a copy of the folder, on Ubuntu 24.04 or 22.04 LTS (it reads `/etc/os-release` and stops on anything else, since Shubham did not know which Ubuntu the VPS has): system updates and daily unattended security updates without automatic reboots (a reboot would stop a solve); SSH by key only, written only when a key is installed so it cannot lock him out; a firewall that lets SSH in and everything out (the manager only calls out); Docker from Docker's own packages, with `live-restore` so job containers survive a Docker update and logs capped; the environment file from `manager.env.example`, asking for the worker token and the Access pair; the units; the first image. Running it again is safe and is how an updated copy of the folder is installed.
+4. **The manager under systemd.** `clearfea-manager.service` runs `docker run --rm` of `clearfea-worker:current manager` with the environment file `/etc/clearfea/manager.env` (mode 600, root only), as root with the Docker socket (it starts the job containers) but with every capability dropped, a read-only root, `no-new-privileges`, 1 GB and 256 processes, and Docker's data directory mounted read-only so `CLEARFEA_SCRATCH_PATH=/var/lib/docker` watches the scratch volumes' disk (ADR-108, ADR-130). `Restart=always` brings it back 10 s after any stop and it starts at boot; nothing restarts or replaces the VPS itself (the maintainer, 2026-10-22).
+5. **Bootstrap.** `infra/vps/bootstrap.sh`, run once as root over SSH from a copy of the folder, on Ubuntu 24.04 or 22.04 LTS (it reads `/etc/os-release` and stops on anything else, since the maintainer did not know which Ubuntu the VPS has): system updates and daily unattended security updates without automatic reboots (a reboot would stop a solve); SSH by key only, written only when a key is installed so it cannot lock him out; a firewall that lets SSH in and everything out (the manager only calls out); Docker from Docker's own packages, with `live-restore` so job containers survive a Docker update and logs capped; the environment file from `manager.env.example`, asking for the worker token and the Access pair; the units; the first image. Running it again is safe and is how an updated copy of the folder is installed.
 6. **The environment template** sets the ADR-107 starting lanes for the Cloud VPS 8 (solve on CPUs 0 to 5 with 17 GB, light on CPU 6 with 4 GB, CPU 7 for the system), `clearfea-worker:current` as the job image and the scratch disk check at 20 GiB. M12.6 measures and may change them. `worker/tests/test_vps_setup.py` checks that every name in it is one the manager or the updater reads and that the manager accepts its values.
 
 ### ADR-132: The VPS benchmark: the estimator and the element limits are measured in the 17 GiB solve lane, the lanes stay as started, the rate stays 1 credit per hour
-2026-10-26 · Recorded under Shubham's autodrive for M11 to M17 (M12.6). The rate is his choice (2026-10-23, "Keep 1 credit per hour"); the rest changes nothing he has not decided.
+2026-10-26 · Recorded under the maintainer's autodrive for M11 to M17 (M12.6). The rate is his choice (2026-10-23, "Keep 1 credit per hour"); the rest changes nothing he has not decided.
 
-1. **How it was measured.** `infra/vps/benchmark.sh`, run by Shubham on contabo-1 (8 vCPU AMD EPYC under KVM, 23.5 GiB, Ubuntu 24.04, image `src-c503e092e2b0df14b331`) from 2026-10-24 06:31 to 20:49 UTC, while the site sent it no jobs: 85 cases, none failed, each in its own container from the manager's image, pinned and limited like the lane it measures (solve: CPUs 0 to 5, 17 GiB, no swap; mesh: CPU 6). The job-step benchmark is the committed set of ADR-063 and ADR-072 again, plus one mesh above each direct solver's old limit (PaStiX 168,077 and SPOOLES 180,643 10-node elements), so no new limit is extrapolated. `steps.json` now holds the VPS rows only (the sandbox rows are in git history); `mesh.json` and `threads.json` are new. A row now also records the container's peak memory (cgroup `memory.peak`) and the CPUs it was pinned to.
+1. **How it was measured.** `infra/vps/benchmark.sh`, run by the maintainer on the solver VPS (8 vCPU AMD EPYC under KVM, 23.5 GiB, Ubuntu 24.04, image `src-c503e092e2b0df14b331`) from 2026-10-24 06:31 to 20:49 UTC, while the site sent it no jobs: 85 cases, none failed, each in its own container from the manager's image, pinned and limited like the lane it measures (solve: CPUs 0 to 5, 17 GiB, no swap; mesh: CPU 6). The job-step benchmark is the committed set of ADR-063 and ADR-072 again, plus one mesh above each direct solver's old limit (PaStiX 168,077 and SPOOLES 180,643 10-node elements), so no new limit is extrapolated. `steps.json` now holds the VPS rows only (the sandbox rows are in git history); `mesh.json` and `threads.json` are new. A row now also records the container's peak memory (cgroup `memory.peak`) and the CPUs it was pinned to.
 2. **Speed.** Against the sandbox the same jobs took a median 1.14 times as long (0.87 to 1.38): PaStiX about the same, SPOOLES and the iterative solvers 10 to 30 percent longer, SPOOLES modal runs with 100 modes up to 1.38 times. Peak memory is the same within 1 percent (6 percent on the smallest run). The estimator is refitted to the VPS rows (version 6).
 3. **Element limits for the solve lane.** `fit.py` works the limits out for 17 GiB (`limitMemoryBytes`), the solve lane's container limit, with ADR-063's rule unchanged (usable 85 percent, margin 1.25, the fit's worst shortfall). The container's peak was at most 3 percent above the solver's on every PaStiX and SPOOLES row at 50,000 10-node elements or more (up to 35 percent on small iterative runs, a few hundred MB of Python), so the 85 percent still covers the worker beside the solver. New limits (10-node / 4-node): PaStiX 148,000 / 1,103,000 (was 142,000), SPOOLES 169,000 / 461,000 (was 161,000), both iterative solvers 461,000 / 461,000 (unchanged, the 500,000-element stop), modal SPOOLES 143,000 / 461,000 (was 136,000). PaStiX's limit stays below the 331,000 nodes where its 32-bit build crashed. The limit messages say "17 GB" (`limitMemoryText`).
-4. **The standard size is the solve lane.** Migration 0037 gives `medium` 6 cores and 17 GiB, so a run at a limit fits the size it runs on (`memoryFits`); before, at 16 GiB, a mesh near the new limits would have had no size recommended. The rate stays 1,000,000 micro-credits per hour, for every job on the VPS (Shubham, 2026-10-23: nobody is charged in the closed beta, ADR-106 item 6, and the dashboard's Costs tab already spreads the VPS's $17 a month over machine hours). The parked AWS size of that name is not used.
+4. **The standard size is the solve lane.** Migration 0037 gives `medium` 6 cores and 17 GiB, so a run at a limit fits the size it runs on (`memoryFits`); before, at 16 GiB, a mesh near the new limits would have had no size recommended. The rate stays 1,000,000 micro-credits per hour, for every job on the VPS (the maintainer, 2026-10-23: nobody is charged in the closed beta, ADR-106 item 6, and the dashboard's Costs tab already spreads the VPS's $17 a month over machine hours). The parked AWS size of that name is not used.
 5. **The light lane's 4 GB is enough.** The mesh job's peak was 2.14 GiB (container 2.13 GiB) at the finest mesh the mesher makes, 1,520,649 10-node elements, in 345 s on one CPU; 1.03 GiB for the same mesh with 4-node elements in 189 s. The lanes stay as ADR-107 started them.
 6. **One solver thread stays.** PaStiX on the solve lane (bench.py, 97,439 and 145,471 10-node elements): 1 thread 183 s and 361 s, 2 threads 155 s and 288 s, 4 threads 217 s and 349 s, 6 threads 413 s and 544 s, with the same answers. Two threads would save 16 to 20 percent; more are slower on these shared vCPUs. Kept at one thread (ADR-063 item 3); two-thread PaStiX, or two solve lanes, is a parked idea.
 7. **The modal time fit uses every row.** The line in the number of modes through each mesh's fewest and most modes put a 5 s run (3,356 elements, 10 modes) at 7 s on the VPS data, outside ADR-081's margin. The time part now takes the least-squares line through all of a mesh's rows (memory keeps the line through the two ends, which lies above the measurements, as the limits want). Every one of the 71 rows is within the margin (modal: -14 to +20 percent; with the old line one row failed at +40 percent); the margin itself is unchanged.
 
 ### ADR-133: A project in the trash takes no new work until it is restored
-2026-10-27 · Shubham's decision (2026-10-27, "Trash project shall refuse new work, unless it is restored"), built during the M12 close. Extends ADR-124, which refused only uploads, thumbnails and the project and folder routes.
+2026-10-27 · The maintainer's decision (2026-10-27, "Trash project shall refuse new work, unless it is restored"), built during the M12 close. Extends ADR-124, which refused only uploads, thumbnails and the project and folder routes.
 
 1. **What is refused.** Every route that makes or changes work in a project answers 409 "The project is in the trash. Restore it from the trash on your home page, then try again." while the project is in the trash, on its own or with its folder: creating a simulation on a geometry of the project, saving a setup, meshing, running, running again, confirming a geometry's unit (which may import again), making a report, saving or deleting a saved view, saving report options, storing or clearing report figures and making a share link. No job is queued and nothing is charged.
 2. **What stays open.** Reading everything (the project's home entry, its simulations, runs, results, reports and logs), cancelling a run, pinning or unpinning its raw files and revoking a share link, since these only take work or exposure away; restoring the project or its folder, which lifts the refusal at once.
 3. **How.** One query per kind (`inTrash` in `apps/api/src/db/projects.ts`, owner-scoped like every query) behind a route middleware, `refusesInTrash` in `apps/api/src/routes/trash.ts`, keyed by the route's project, geometry, simulation or run id. An id the user does not own passes the check and is answered as not found by the route, so the refusal reveals nothing about other users' items. A request that started before the project went to the trash may still finish; the purge already waits for running jobs (ADR-124).
 
 ### ADR-134: The workbench tree as built: the project's geometries and simulations, one simulation open, and a job strip that asks only while a job runs
-2026-10-27 · Recorded under Shubham's autodrive for M11 to M17 (M15.1). Details ADR-115; changes nothing he has not decided.
+2026-10-27 · Recorded under the maintainer's autodrive for M11 to M17 (M15.1). Details ADR-115; changes nothing he has not decided.
 
 1. **The tree.** Titled with the project's name: Geometries, listing every geometry of the project by file name with its import mark, then Simulations, listing every simulation by name. One simulation is open at a time and unfolds into ADR-115's rows: Geometry (its bodies), Analysis type, Bonds (only with more than one body), Materials, Boundary conditions (the Supports and Loads groups, each with its items), Mesh with its local sizes, Run and Report. Coordinate systems join with M16.1, which builds them; Meshes, Simulation control and Runs replace Mesh and Run in M15.2 and M15.3. Only the open simulation shows marks; the others are not loaded, so they show none rather than a guess.
 2. **What opens.** The workbench opens the newest simulation with its geometry, or the newest geometry when the project has no simulation. Picking a geometry shows it and opens its newest simulation, or offers "Start setup" on it; picking a simulation opens it with its geometry. A new upload is shown at once with "Start setup". The tree's two lists load once with the project and are kept current from what the workbench itself makes or changes (uploads, import states, new and renamed simulations), so they are never polled.
@@ -1614,7 +1613,7 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 4. **The job strip.** One line above the status bar lists the project's unfinished jobs (imports of its geometries, meshes of them, runs and reports of its simulations) with each one's place in the queue or stage, and up to 10 that finished in the last 24 hours, from `GET /api/projects/:id/jobs` (`ProjectJob` in `jobs.schema.json`). A mesh belongs to the project of its geometry, since a mesh can be reused by several simulations (ADR-047). The strip loads when the project opens and whenever a geometry, mesh or run the workbench shows changes state; it asks again on its own only while one of its jobs has not finished, through the one polling hook (2 s doubling to 30 s, never sooner than the jobs' `retryAfter`, ADR-112). Selecting a job opens its geometry, mesh, run or report.
 
 ### ADR-135: Named meshes live in the spec; spec.mesh stays the copy a run uses
-2026-10-27 · Recorded under Shubham's autodrive for M11 to M17 (M15.2). Details ADR-115; changes nothing he has not decided.
+2026-10-27 · Recorded under the maintainer's autodrive for M11 to M17 (M15.2). Details ADR-115; changes nothing he has not decided.
 
 1. **Where they live.** A simulation's named meshes are an optional list `meshes` in its `SimulationSpec`, each a `MeshSettings` with an `id` ("mesh-n") and a `name` ("Mesh n" until renamed). `spec.mesh` stays, and is a copy of the mesh runs use, with its id and name. So the deck generator, the pre-run checks, the estimate, the report and every run stored before M15.2 read `spec.mesh` as before, and the spec stays at version 1. A simulation with one mesh called "Mesh 1" is saved without the list, exactly as before; the list appears with the second mesh and goes again when one is left. The spec check refuses a list whose meshes lack an id or name, ids used twice anywhere in the spec, and a `spec.mesh` that is not one of the list with the same settings.
 2. **Which mesh a run uses.** One named mesh is marked "used by runs" in the tree; "Use this mesh for runs" in another's panel moves the mark. `POST /api/simulations/:id/runs` takes the marked mesh, so "a run picks one mesh" (ADR-115) is the mark at the moment of Run; M15.3 shows it in the run list. A run's frozen spec leaves out the list: it keeps the one mesh it used as `spec.mesh`.
@@ -1622,7 +1621,7 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 4. **The tree.** Meshes replaces Mesh: the group opens a panel that lists the meshes with their element counts and adds one (with the size and order of the marked mesh, no local sizes); under it each named mesh by name with its local sizes. A mesh's panel has its name, the mark, its settings, Generate, its latest mesh and Delete (only while another is left; deleting the marked mesh marks the first left). The simulation's mark leaves out meshes runs do not use, since they do not stop a run.
 
 ### ADR-136: Many runs per simulation: the simulation control runs, each run keeps its own panel, and the run list compares each run with the one before
-2026-10-27 · Recorded under Shubham's autodrive for M11 to M17 (M15.3). Details ADR-115; changes nothing he has not decided.
+2026-10-27 · Recorded under the maintainer's autodrive for M11 to M17 (M15.3). Details ADR-115; changes nothing he has not decided.
 
 1. **The tree.** Under the open simulation, Run becomes two rows: Simulation control (the equation solver, the estimate for the mesh runs use, the machine size, the stop limit, the Run button and what stops a run now) and Runs, with each run under it as "Run n", oldest first. Results stay under each run's own panel (its progress and cancel while it solves, its results, export, share link, raw output, record and log), as ADR-115 puts them. The Report row reports the run shown. The simulation's mark goes by its latest run, so an older failed run does not mark the simulation.
 2. **Any change followed by Run makes a new run.** This was already so: every Run freezes the saved setup and the mesh runs use (ADR-135) into a new run. The new run opens at once in its panel; the earlier runs stay listed with their results. One run of a simulation solves at a time, as before; the run followed is the one solving, whichever run is shown.
@@ -1630,7 +1629,7 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 4. **The run list.** The Runs panel lists each run with its state, start time, mesh and element count, and its largest values (displacement and von Mises stress, the highest temperature for a thermal run, the first natural frequency for a modal run), numbers only. Under each run it lists what changed from the run before it, read from the two frozen records: the analysis type, modes or stress-free temperature, the mesh (its name, size, order, local sizes and element count), materials, supports and loads added, removed or changed by name, the bodies' materials, the bonds, the solver and the machine size. A run of the same setup says "Same setup as Run n".
 
 ### ADR-137: The profile page: name, picture, defaults for new projects and reports, wallet and storage, sessions and a data download
-2026-10-27 · Recorded under Shubham's autodrive for M11 to M17 (M15.4). Details the plan's M15.4 (the profile page Shubham asked for on 2026-10-22); changes nothing he has not decided.
+2026-10-27 · Recorded under the maintainer's autodrive for M11 to M17 (M15.4). Details the plan's M15.4 (the profile page the maintainer asked for on 2026-10-22); changes nothing he has not decided.
 
 1. **Where.** "Profile" in the status bar, beside Wallet, opens the page over the home or the workbench as the wallet and admin pages are drawn, so the page under it keeps its state. Routes under `/api/profile` (`profile.schema.json`), every one the signed-in user's own.
 2. **Name and picture.** The name is what the status bar and the admin's lists show; it cannot be empty. Google sign-in does not overwrite it on the next sign-in (Better Auth's default). The picture is a PNG or JPEG of at most 1 MB, stored as `owners/<id>/profile/picture` and counted as storage with reports and the logo; without one the page shows the name's initials.
@@ -1640,7 +1639,7 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 6. **Data download.** `GET /api/profile/export` sends one JSON file (`DataExport`, format 1) with the profile and every row of the user's folders, projects, geometries, simulations, meshes, runs and ledger, in SI units as stored, and the stored files by key and size. The files themselves are not included: a full archive of meshes and results could be gigabytes and is already downloadable item by item. Passwords, session tokens and other users' rows are never in it.
 
 ### ADR-138: Local coordinate systems as built: Cartesian systems in the spec without a version bump, rotated loads and held directions in the deck
-2026-10-27 · Recorded under Shubham's autodrive for M11 to M17 (M16.1). Details ADR-116 for load and support directions; physics-critical.
+2026-10-27 · Recorded under the maintainer's autodrive for M11 to M17 (M16.1). Details ADR-116 for load and support directions; physics-critical.
 
 1. **Shape.** `SimulationSpec.coordinateSystems` lists Cartesian systems (`type: "cartesian"`): an id, a name, an origin (length quantities in global coordinates) and two dimensionless directions in global axes, `xDirection` and `xyDirection`. The system's x axis points along the first; its y axis is the part of the second at right angles to x; its z axis is x × y, so it is right-handed. Directions may be of any length; zero, or an x-y direction within a sine of 1e-3 of x, is refused (the deck generator's `PARALLEL` and the spec checks' agree). `type` leaves room for other kinds; M16.2's cylindrical result components are taken about a Cartesian system's z axis through its origin, so none is needed yet.
 2. **Which items.** A force, a remote load's force and moment, gravity and a prescribed displacement take an optional `coordinateSystem` (absent or null: global axes). A remote load's reference point stays in global coordinates, and a pressure, hydrostatic pressure, centrifugal load and frictionless or elastic support keep their own directions (normals, axes), which a system would not change. The origin changes no direction; it is for the result components of M16.2 and for the viewer's triad.
@@ -1651,17 +1650,17 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 7. **Point loads on nodes with their own axes (a fix).** CalculiX applies a `*CLOAD` on a node with a `*TRANSFORM` in that node's directions, not in global axes. The deck wrote point loads in global components, so a force or remote load sharing nodes with a frictionless support on a face off the axes, or with a prescribed displacement off the axes, was partly turned; the first V-28 run showed it (10 % of the force missing from the reactions, and the run's own balance check open). Since M16.1 the deck writes such a node's load in its transform directions (`own_axes` in `generator.py`); `test_a_point_load_on_a_node_with_its_own_axes_is_written_in_those_axes` turns them back and compares. Decks whose loaded nodes have no transform are unchanged. The fix applies to runs made from now on; earlier runs stay as they were (runs are frozen), and their balance check shows the gap.
 
 ### ADR-139: Result components in a coordinate system as built: in the browser, from the run's own systems, cylindrical about a system's z axis
-2026-10-27 · Recorded under Shubham's autodrive for M11 to M17 (M16.2). Details ADR-116 for results; physics-critical.
+2026-10-27 · Recorded under the maintainer's autodrive for M11 to M17 (M16.2). Details ADR-116 for results; physics-critical.
 
 1. **Display only, in the browser.** The run's fields stay in global components as the worker writes them; the result view turns the shown component into a system's components as it draws it (`packages/spec/src/localComponents.ts`: `frameAxes`, `rotateVector`, `rotateTensor`, `localValues`, pure and shared, so another client can use the same code). Nothing stored changes, so no run, result file or estimate is touched, and a run solved before M16.2 shows local components too. Von Mises stress, principal stresses, the safety factor, magnitudes and the temperature are the same in every system and are not turned.
 2. **Cylindrical about a Cartesian system.** Cylindrical components are radial, hoop and axial about the z axis of one of the setup's Cartesian systems (ADR-138) through its origin, with the hoop direction z × r so that (r, θ, z) is right-handed. So the spec gets no second system type, and one system serves both kinds of components (the menu offers "Along" and "Cylindrical about" each system). A point within 1e-9 of the model's size of the axis takes the system's x axis as radial (`ON_AXIS`).
-3. **The run's own systems.** The choice lists the coordinate systems of the run's frozen spec, so a run's components are always those of the axes it was set up with. A system added after the run needs a new run, which any change makes anyway (Shubham, 2026-10-22). A choice naming a system another run lacks falls back to global axes (`runChoice`).
+3. **The run's own systems.** The choice lists the coordinate systems of the run's frozen spec, so a run's components are always those of the axes it was set up with. A system added after the run needs a new run, which any change makes anyway (the maintainer, 2026-10-22). A choice naming a system another run lacks falls back to global axes (`runChoice`).
 4. **Which quantities.** The displacement's components ux, uy and uz are new quantities, beside the stress and strain components (tensor shear strains stay tensor components, γ/2) and the heat flux components. A modal run's mode shape stays in global components.
 5. **Where it shows.** A Components menu beside Contour in the results ribbon and in the run panel, shown when the run has a coordinate system and the quantity is a component; the quantity menu then names the components (σrr, σθθ, τrθ, ur) and the legend names the system. The cut plane's values, probes and min/max markers use the same values. A saved view keeps the choice (`ViewResult.components`, optional, so older views are global), and the report's figures of that view draw it, with the system in the caption. The result CSV export stays in global components.
 6. **Verification.** V-30 is V-01's tube turned off every axis and moved off the origin, read in cylindrical components about a system whose x-y direction is not at right angles to x, and once along the system's Cartesian axes. A check's `components: {system, kind}` turns the run's global components with the harness's own code (`Components` in `verification/harness/cases.py`), not the browser's; `apps/web/test/localComponents.test.ts` and `packages/spec/test/localComponents.test.ts` check the browser's against Lamé's solution and hand-turned tensors.
 
 ### ADR-140: The STEP preview as built: occt-import-js in a module worker, refusals before upload, and a picture that cannot be picked
-2026-10-27 · Recorded under Shubham's autodrive for M11 to M17 (M16.3). Details ADR-117; changes nothing he has not decided.
+2026-10-27 · Recorded under the maintainer's autodrive for M11 to M17 (M16.3). Details ADR-117; changes nothing he has not decided.
 
 1. **The reader.** occt-import-js 0.0.23 (LGPL-2.1, OpenCASCADE compiled to WebAssembly), pinned exactly in `apps/web/package.json`. It runs in a module web worker (`src/geometry/stepWorker.ts`), one per chosen file, ended once it answers so its memory is given back (`stepCheck.ts`). The module's own loader does not find its `.wasm` from a module worker, so the worker fetches it from the app's own assets (Vite's `?url` import) through `instantiateWasm`. Nothing is fetched from another site. The library is linked as a separate file, unchanged, which LGPL-2.1 allows beside the AGPL app.
 2. **What is refused before upload.** A file over the API's 100 MB limit; a file that does not start with `ISO-10303-21`, as the API checks; a file OpenCASCADE reads as nothing (`success` false); and a file with no faces (no solid). Each refusal names the file and says what to do, and nothing is sent to the API. Anything else goes on to the server, whose import stays the judge, as before.
@@ -1671,7 +1670,7 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 6. **Tests.** `test/stepPreview.test.ts` runs the pinned reader on the tutorial plate; E-12 refuses an empty STEP file with no request to the API, checks the block's preview while the import is held back, and then the import's own facts. M16.4 measures whether the browser's face numbers match the server's.
 
 ### ADR-141: Legend control and statistics as built: colour maps sampled into 3 to 16 bands, a fixed range in SI, statistics of what is drawn
-2026-10-27 · Recorded under Shubham's autodrive for M11 to M17 (M17.1). Details ADR-118; changes nothing he has not decided.
+2026-10-27 · Recorded under the maintainer's autodrive for M11 to M17 (M17.1). Details ADR-118; changes nothing he has not decided.
 
 1. **The Results tab.** Its groups are Show (the quantity, its components and the deformation, or a modal run's mode and shape, so a modal run now has ribbon controls too), Legend (colours, bands, range) and Tools (statistics), between Result details and Report. They set the same result choice as the Run panel, which keeps its own fields.
 2. **Colour maps.** Rainbow (the default), cool to warm, viridis and greyscale, each a list of stops sampled evenly into the number of bands, ends included, by straight lines between stops in sRGB. With nine bands the rainbow gives the colours used since M1.9 exactly, so earlier figures and screenshots stay as they were. The safety factor still reads its colours the other way round (ADR-054).
@@ -1681,7 +1680,7 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 6. **Statistics.** Over what is drawn, the same values the legend and markers use: the surface left by hidden bodies and the cut plane, and the section. The smallest and largest value with its undeformed position and the body (or the section) it is on, the mean over the area drawn (each triangle weighted by its area, linear values across it), the number of points, and in an assembly each body's smallest and largest. Numbers only, no verdict.
 
 ### ADR-142: Animation and capture as built: a static shape grows and a mode swings, a scale multiple, PNG and WebM saved in the browser
-2026-10-27 · Recorded under Shubham's autodrive for M11 to M17 (M17.2). Details ADR-118; changes nothing he has not decided.
+2026-10-27 · Recorded under the maintainer's autodrive for M11 to M17 (M17.2). Details ADR-118; changes nothing he has not decided.
 
 1. **Motion.** A modal run's mode shape swings either way about the undeformed shape, as since M6.2. A static run's deformed shape grows from the undeformed shape to the one drawn and back (a cosine, so it rests at both ends), the same vertex-shader motion with half the travel. A thermal run is never deformed, so it has no Animation group. The colours stay those of the values solved; only the shape moves.
 2. **Controls.** Play, Pause (holds the frame shown; Play goes on from it) and Stop (back to the shape drawn, markers shown again) in the ribbon's Animation group; speed 0.25, 0.5, 1 or 2 times one cycle in 1.6 s. The min and max markers and probes hide while the shape moves or is held, since they mark the drawn shape. The Run panel's Animate box for a mode shape is the same setting.
@@ -1691,7 +1690,7 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 6. **Saved on the user's computer.** Files are named after what is drawn (`clearfea-von-mises-stress.png`); nothing is uploaded or stored.
 
 ### ADR-143: Iso-surface and threshold as built: from the run's values at every node, in the browser, drawn inside the see-through model
-2026-10-27 · Recorded under Shubham's autodrive for M11 to M17 (M17.3). Details ADR-118; changes nothing he has not decided.
+2026-10-27 · Recorded under the maintainer's autodrive for M11 to M17 (M17.3). Details ADR-118; changes nothing he has not decided.
 
 1. **Data.** Both use what the cut plane fetches (ADR-053): the run's volume mesh and the quantity's field at every node (and the displacement, to draw them deformed), once each per run. Components in a run's coordinate system are turned first, as on a cut (ADR-139).
 2. **Iso-surface.** Where the quantity, linear between the nodes of each small tetrahedron (a 10-node element split into eight through its mid-edge nodes, as for the section), takes one value, built by the same slicing as the cut plane's section; it faces the larger values. One value, set by a slider over the values drawn or typed in the display unit (outside that range too, up to what the inside reaches); it is drawn in the band colour of its value, and the panel says how many elements it passes through or that no point takes the value.
@@ -1700,7 +1699,7 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 5. **Display only.** No value is computed differently; a threshold over corner means is a way to see a region, not a check.
 
 ### ADR-144: The design pass as built: tokens, a loading skeleton, empty states and toasts shared by every screen
-2026-10-27 · Recorded under Shubham's autodrive for M11 to M17 (M17.4). Details ADR-118 (a better-looking UI); changes nothing he has not decided.
+2026-10-27 · Recorded under the maintainer's autodrive for M11 to M17 (M17.4). Details ADR-118 (a better-looking UI); changes nothing he has not decided.
 
 1. **Tokens.** Seven type sizes (10.5 to 22 px), four radii, a spacing scale and the skeleton colours are custom properties on `:root`, with dark values beside the light ones. Every font size and radius in the stylesheets is one of them; one 9.5 px badge stays as it is. Colours were already tokens (M14).
 2. **Icons.** Lucide, as before, at one stroke width; every empty state and toast carries one.
@@ -1710,17 +1709,17 @@ Colours, type, spacing and radii as tokens for light and dark; one icon set unde
 6. **Screenshots.** The review screenshots are the ones `make e2e` writes; no hand check (ADR-118, his wish that hand checks wait until after the plan).
 
 ### ADR-145: The results ribbon's View and Export groups, found missing at the close of M17
-2026-10-27 · Recorded under Shubham's autodrive for M11 to M17 (close of M17). Details ADR-118; changes nothing he has not decided.
+2026-10-27 · Recorded under the maintainer's autodrive for M11 to M17 (close of M17). Details ADR-118; changes nothing he has not decided.
 
 ADR-118 lists the cut plane, probes, saved views and downloads among what the results ribbon groups, and M17.1 to M17.3 left them beside the viewer and in the run panel only. The Results tab now has a **View** group (Cut plane on and off, Saved views open and closed, Clear probes), which works the viewer's own tools, so their panels and state stay one; and an **Export** group (nodes CSV, reactions CSV, heat flows CSV for thermal runs, VTK file), which makes the same files as the run panel's Export with the same code, confirmed by a toast. A modal run has no export, as before. The viewer's tool column stays: it is where the tools are on the geometry and mesh, which have no Results tab.
 
 ### ADR-146: The live site deploys from release tags, not from every merge to main
-2026-10-31 · Asked for by Shubham ("change it to deploy from tag v0.1.0-beta"). Changes ADR-095 item 9 (every push to main deploys). **Superseded as a plan 2026-12-09 by ADR-148 and ADR-163:** this repository is to deploy nothing by itself (SPEC 17.12). The workflow still works as described here until the "deploy your own" task of gate step 1 replaces it. **Replaced 2026-12-10 by ADR-171:** the workflow runs by hand only, in a copy of the repository that holds its owner's secrets.
+2026-10-31 · Asked for by the maintainer ("change it to deploy from tag v0.1.0-beta"). Changes ADR-095 item 9 (every push to main deploys). **Superseded as a plan 2026-12-09 by ADR-148 and ADR-163:** this repository is to deploy nothing by itself (SPEC 17.12). The workflow still works as described here until the "deploy your own" task of gate step 1 replaces it. **Replaced 2026-12-10 by ADR-171:** the workflow runs by hand only, in a copy of the repository that holds its owner's secrets.
 
 `.github/workflows/deploy.yml` runs on a pushed tag that starts with `v` and a digit, and by hand from `main` with the tag typed in; a push to `main` no longer deploys. Its first job resolves the tag to its commit and refuses a tag whose commit is not on `main`, so only reviewed code goes live and an older tag on `main` rolls back. Every later job (the fast tier, the worker image, the site and API) checks out that commit, the API reports it as its commit, and the health check waits for it. The fast tier takes a `ref` input for this, and now also runs on every push to `main`, which the deploy used to test. The solver VPS needs no change: its image updater loads the image the deployed API names, so it follows the release. The VPS scripts are taken from the release's tag (DEPLOYMENT.md 4.3). The first release deployed this way is `v0.1.0-beta` (commit 854944d, the close of M17); since that commit predates this workflow, pushing it did not deploy and it is deployed by a run started by hand. Hand runs from `main` rather than "Use workflow from" a tag, so a tag older than this workflow still gets the tag check.
 
 ### ADR-147: A contributor licence agreement replaces the Developer Certificate of Origin; the hosted CLA assistant app checks signatures
-2026-12-09 · Asked for by Shubham (specification version 3.0, sections 18.5 and 22.2). Supersedes the process decision "Contributions" and the DCO App's part of ADR-021.
+2026-12-09 · Asked for by the maintainer (specification version 3.0, sections 18.5 and 22.2). Supersedes the process decision "Contributions" and the DCO App's part of ADR-021. **Amended 2026-12-31:** the owner the agreement names is Triya Labs (`docs/CLA.md` version 1.1); the same text goes into the Gist.
 
 **Decision.** Every outside contributor signs an individual contributor licence agreement, `docs/CLA.md`, once, through a bot on their first pull request. Commits carry no sign-off line and the DCO App is removed. The agreement follows the pattern of the Apache individual agreement: the contributor keeps the copyright and grants the project owner a perpetual, worldwide, royalty-free licence to use, modify, sublicense and relicense the contribution, including under terms other than AGPL v3, with a patent licence and the usual statements that the work is theirs to give. The owner is the maintainer as an individual, and "Owner" includes his successors and assigns, so the rights pass to a company if he later moves the project into one.
 
@@ -1742,7 +1741,7 @@ The hosted app is chosen. It needs no secret and no file in this repository, so 
 The app reports the commit status `license/cla`, which becomes a required check on `main` beside the fast tier. The maintainer's own account and the accounts that Claude Code sessions commit under are put on the app's allow-list, since the agreement is between an outside contributor and the owner. No outside pull request is merged before the check is in place.
 
 ### ADR-148: The workbench is public and complete for one organisation; a hosted service's operations layer is private and reaches it only through the extension seam
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 1.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 1.
 
 **Decision.** This repository is the whole ClearFEA workbench and stays public under AGPL v3: the browser application, the preparation and meshing engine, the solver pipeline, the report, the verification suite and an API that one organisation can run on its own accounts and hardware, free, with nothing held back (SPEC 1.6, 17.11). A hosted service adds a private operations layer of its own (sign-up, quotas, a compute fleet, the website around the workbench). That layer reaches the workbench only through `apps/api/src/extensions.ts`, where every interface has an open default that is what this repository runs (SPEC 17.14). The rule that follows for every change is "public by default, and public first" (SPEC 0.8 item 7): a feature belongs here if one organisation running its own server would need it; anything a hosted service needs from the workbench arrives here first, as a change to the seam with an open default and a test; this repository never imports private code and never names a hosted service's vendors, thresholds or secrets. Nothing already published moves.
 
@@ -1751,7 +1750,7 @@ The app reports the commit status `license/cla`, which becomes a required check 
 **What it changes.** "Purpose and users" above: published compute-based pricing and breaking even are no longer aims of this repository. This repository is to deploy nothing by itself and to hold no deployment secrets (SPEC 17.12, 18.5), which supersedes ADR-146 and ADR-095 item 9 as plans: the deploy workflow keeps working as ADR-146 describes until gate step 1's "deploy your own" task replaces it, and `apps/api/scripts/productionConfig.mjs` comes to take its domain and Worker name as inputs (`PLAN.md` M18.5). The seam itself is built in `PLAN.md` M18.1 to M18.3, each interface with its own record when it lands (SPEC 17.14 rule 7).
 
 ### ADR-149: The workbench is one public application; only the listed touchpoints follow the server's capabilities
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 2.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 2.
 
 **Decision.** There is one build of the workbench and no private screens inside it. A hosted service's website and its operator console are separate applications. Inside the workbench the screens change with the server in a fixed list of places only, driven by `GET /api/capabilities`: the sign-in screen, the visitor prompt, the banner for a waiting or suspended account, the title-bar meter, the load indicator, the run dialog's refusal text, the Publish command, the feedback target and the footer (SPEC 17.15). With every optional capability off, the screens are exactly the open default. Extra routes a server mounts return data, not screens, and only under `/api/x/*`, `/api/admin/x/*` and `/webhooks/*` (SPEC 17.14 rule 4).
 
@@ -1760,7 +1759,7 @@ The app reports the commit status `license/cla`, which becomes a required check 
 **What it changes.** Nothing that is built. The capabilities route arrives in gate step 1 and the touchpoints in gate step 5 (`PLAN.md` M18, M22). The admin dashboard of M13 stays in this repository as the tool of whoever runs a server (SPEC 16).
 
 ### ADR-150: What is public and what is not: usage metering in solver time, lanes on one host, the estimator, sign-in with an allowlist, spaces, share links, examples and the dashboard are public; quotas, fleet scheduling, open sign-up and a library are not in this repository
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 3.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 3.
 
 **Decision.** Public, in this repository: usage metering and the Usage page; lanes and slot classes on one host; the estimator; Google and GitHub sign-in with an email allowlist; spaces; share links; shared team spaces (after launch); examples; the admin dashboard as it is today; the verification suite. Not in this repository: quotas on solver time, scheduling across many hosts, open sign-up and waitlists, a public library, single sign-on (SPEC 14 to 17).
 
@@ -1771,14 +1770,14 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 **What it changes.** Supersedes ADR-080 (the wallet page, the play-money grant and the refusal of a run its balance cannot cover) and ADR-084 (the `SELF_HOSTED` switch: the workbench always behaves as it did with the switch on). Changes ADR-033 (the unit: seconds in place of micro-credits at a rate), ADR-086 (the daily storage charge is switched off; the measurement of bytes per user, the retention sweep and the pin stay) and ADR-120 (usage shown and nothing refused is now the rule everywhere, not a mode). Supersedes the "Pricing decisions" section above for this repository. None of this is built yet: the code follows the older records until `PLAN.md` M18.4 merges, and the conversion of the ledger's unit with its migration gets its own record before that change (SPEC 15.7 item 1).
 
 ### ADR-151: A contributor licence agreement replaces DCO sign-off before any outside pull request is merged
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 4.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 4.
 
 **Decision.** As Appendix A row 4 and SPEC 18.5 and 22.2. This decision was recorded in full on the same day as ADR-147, with the agreement's text (`docs/CLA.md`), the choice of signing check and the maintainer's steps; this record ties it to its row of the appendix and adds nothing to it.
 
 **What it changes.** The process decision "Contributions" above and the DCO App's part of ADR-021, both through ADR-147.
 
 ### ADR-152: Four workspaces with ribbons, a command search and a start page; Ansys wording; the tree and its status marks stay
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 5.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 5.
 
 **Decision.** The interface is rebuilt as four workspaces, Prepare, Model, Solve and Results, each with its own ribbon, following the structure FieldCraft made familiar in open FEA, with the wording of Ansys Mechanical (SPEC 13). A command search (Ctrl+K) and a start page at `/app` are added. Every ribbon command is one entry of a single command registry, from which the ribbon, the search, the keyboard map and the greyed "planned" state are all drawn. What does not change: the simulation tree with its status marks is the spine of every workspace, Run is enabled only when every required node is complete, and the settings panel keeps its Enter, Esc and autosave contract. A workspace changes the ribbon and the viewer's mode, never the model.
 
@@ -1787,7 +1786,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 **What it changes.** Builds on, and changes the layout of, ADR-094 (header, one ribbon, floating controls), ADR-115 and ADR-134 (the tree) and ADR-118 (the results ribbon): the existing commands are placed in the new ribbons and every existing browser test must pass in the new shell before anything is added (SPEC 20.2 step 2, `PLAN.md` M19). The stack stays: React, the project's own style tokens and its own three.js viewer (SPEC 13.12).
 
 ### ADR-153: Anyone can open the examples read-only; sign-in is needed to change or run
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 6.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 6.
 
 **Decision.** The start page carries ready-made examples, and the verification cases (ADR-159). A person who is not signed in can open any of them read-only at `/app/s/<id>`: the tree and panels, the viewer, contours, probes, cut planes, linearisation tables and the report download all work, because none needs a server job. Anything that would change the model or queue a job opens a prompt whose wording comes from the server's capabilities. A signed-in user presses "Copy to my projects" and gets a private, editable project with the stored run included. The example routes carry no private data and accept no writes; a server can switch visitor mode off (SPEC 13.4). Examples belong to one system-owned space, readable by anyone where visitor mode is on and writable by no one (SPEC 14.2); their definitions are files in this repository.
 
@@ -1796,7 +1795,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 **What it changes.** Nothing that is built; today every route needs a signed-in user except the share link of ADR-083. It needs the spaces migration and the isolation tests extended to the system space (`PLAN.md` M19).
 
 ### ADR-154: The launch offers the four linear analyses plus a short list of supports, loads and plots; planned items show greyed in the ribbon
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 7.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 7.
 
 **Decision.** The analyses at launch are the four already built: linear static, modal (frequencies only), steady-state thermal and thermal stress. Added for launch: cylindrical support, bearing load, line load, pressure by formula, load-case combinations, and path and XY plots (SPEC 0.5, 8.1, 9.1, 11.3). A feature specified for a later block appears greyed in its place in the ribbon with a "planned" tag, never in Simple mode, and never more than the specification names (SPEC 13.2 rule 6, 13.3).
 
@@ -1805,7 +1804,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 **What it changes.** The "After the gate" list above. Every new load and support lands with a verification case and a row of the coverage matrix, as the testing rules require (SPEC 19.5, `PLAN.md` M21).
 
 ### ADR-155: The mesh0 engine is folded into the worker as an intact public package, at its state after Wave D, and is then frozen as a separate project
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 8.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 8.
 
 **Decision.** The mesh0 preparation and meshing engine enters this repository as the Python package `worker/mesh0_mesher/`, intact, at the commit where its Wave D gate run was merged, relicensed AGPL-3.0-or-later by its author (SPEC 4.9). It brings its geometry kernel, its Gmsh workers, its repair engine, its data contracts and its re-mapping code. Its web service, job store, pricing and `.inp` writer are not on the product path, and its browser engine is not carried over. The ClearFEA worker stays the only thing the API talks to and calls the engine through one adapter, `worker/clearfea_worker/prep/`; nothing downstream reads an engine file. The deck rule stands: the CalculiX input is written only by the deck generator. The engine's part corpus, pilot models and tests become a test tier of this repository. Its pinned versions (`cadquery-ocp-novtk` 8.0.1.1.0, `mmgpy` 0.18.0) join `worker/uv.lock` beside Gmsh 4.15.2.
 
@@ -1814,7 +1813,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 **What it changes.** Builds on ADR-002 (Gmsh stays the mesher; the engine's kernel supplies what Gmsh's OpenCASCADE wrapper lacks), ADR-028 and ADR-045 (the mesh job) and the volume mesh format, which gains version 3 with version 2 files still readable. The adapter is a physics-critical module (`CLAUDE.md`). Nothing is built yet (`PLAN.md` M20).
 
 ### ADR-156: Meshing runs on the server only
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 9.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 9.
 
 **Decision.** Import, preparation and meshing run in the worker, in a Light slot. The browser keeps the STEP preview and the checks before upload that it has today. A preview mesh in the browser is a possible experiment after launch, not part of the launch (SPEC 4.9, 13.12).
 
@@ -1823,7 +1822,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 **What it changes.** Nothing; it confirms ADR-117 (the server import stays the face authority).
 
 ### ADR-157: At launch the engine offers everything that serves solid structural and thermal analysis from STEP; other capabilities are held back; bonds stay the default between bodies
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 10.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 10.
 
 **Decision.** Exposed at launch: healing with visible options, the geometry check, split, imprint, defeaturing, virtual topology, the full sizing set, hexahedra by sweeping (one-to-one, stacked, revolved and blocks) with tetrahedra as the fallback per body and the reason shown, the quality report and automatic repair (SPEC 3, 4). Held back, present in the package and not reachable from the API or the ribbon: STL and OBJ input with wrapping, inflation layers, shell meshes and mid-surfaces, large-assembly instancing, IGES and BREP input (SPEC 4.12). A held-back capability is switched on by a change to the adapter's allow-list together with its verification cases, never by a setting. Between bodies, bonds stay the default; meshing a group of bodies with shared faces is an option per group (SPEC 7.1).
 
@@ -1832,7 +1831,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 **What it changes.** Lifts non-goal 7 of the prototype (no hexahedral meshing) for swept hexahedra. Hexahedra force work in the deck generator (face-based loads, consistent nodal forces), in bonds and in the result reader, each physics-critical (SPEC 4.10). Nothing is built yet (`PLAN.md` M20).
 
 ### ADR-158: The engine's mid-surface, shell and fastener code is present and switched off until the Code_Aster and nonlinear blocks
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 11.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 11.
 
 **Decision.** The engine's mid-surface extraction and shell meshing wait for the Code_Aster block, which opens by testing the engine's CalculiX shell decks against a solid reference, to confirm or revise the rule that shells go to Code_Aster. The fastener manager waits for the nonlinear block, with bolt pretension (SPEC 4.12, 20.3). Each shows greyed as a planned item.
 
@@ -1841,7 +1840,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 **What it changes.** Nothing that is built.
 
 ### ADR-159: The verification cases are published on the start page; users can copy and run them and compare with the reference
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 12.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 12.
 
 **Decision.** Every case of `verification/cases/` and both acceptance cases appear on the start page's Verification tab, each with what is checked, its reference value and source, ClearFEA's result, the difference in percent and the mesh refinement table. Anyone can open a case read-only; a signed-in user copies it with the stored run and can run it; a comparison panel then shows the reference, their value and the difference, as numbers and without verdict words (SPEC 19.6). Cases based on published benchmarks state the problem in the project's own words and cite the source.
 
@@ -1850,7 +1849,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 **What it changes.** Adds to ADR-092 (the results page in the repository stays). Copy-and-run with the comparison panel may slip under the cut line; the read-only pages may not (ADR-162). Nothing is built yet (`PLAN.md` M19, M21).
 
 ### ADR-160: A public library and a requests board are not part of the workbench
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 13.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 13.
 
 **Decision.** The workbench has no public library of users' projects and no requests board. Both are a hosted service's features, built after launch and specified with it. The workbench leaves one hook: where the server's capabilities say so, a Publish command appears on a run and calls a route the server provides (SPEC 14.4, 17.15). Every project is private, always; the share link of ADR-083 stays the way to show one run.
 
@@ -1859,7 +1858,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 **What it changes.** Nothing that is built.
 
 ### ADR-161: After launch: a first nonlinear slice, the nozzle template, the rest of nonlinear, the remaining templates, Code_Aster, then platform features
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 14.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 14.
 
 **Decision.** After launch the blocks come in this order (SPEC 20.3): N1, contact, elastic-plastic materials and large deflection with load steps; T1, the nozzle on a cylindrical shell, with geometry replace and the convergence helper; N2, buckling, bolt pretension, remote displacement and springs; T2, the remaining templates and the Triya CAD 3D handoff; A, shells and beams through Code_Aster; P, the public API, SDK and MCP server, shared team spaces, Microsoft sign-in and a sandboxed bring-your-own-deck job. The first releases after launch carry anything moved by the cut line and the report's verification record. Phase 1 is not a date: it is declared by the maintainer when the list of SPEC 20.4 is met.
 
@@ -1868,7 +1867,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 **What it changes.** Supersedes the "After the gate" list above.
 
 ### ADR-162: A cut line: five groups may slip past launch in a stated order, and four things may not
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 15.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 15.
 
 **Decision.** If time presses, these move to the first releases after launch without reopening the gate, in this order, and show greyed until they ship: (1) block hex, then stacked and revolved sweeps; (2) the defeaturing and virtual-topology commands; (3) bearing load, line load, pressure by formula and load-case combinations; (4) command search and XY plots; (5) copy-and-run on the Verification tab. Never cut: the extension seam; the workspace shell and the Examples tab; stress linearisation; the sandbox review and the isolation tests (SPEC 20.2).
 
@@ -1877,14 +1876,14 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 **What it changes.** `PLAN.md` marks each affected task with its cut number.
 
 ### ADR-163: `docs/SPEC.md` specifies the workbench only; the launch report and its plan are withdrawn
-2026-12-09 · Accepted. Decided by Shubham in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 16.
+2026-12-09 · Accepted. Decided by the maintainer in the planning interview of 2026-12-09 and recorded from `docs/SPEC.md` version 3.0, Appendix A row 16.
 
 **Decision.** `docs/SPEC.md` version 3.0 is the specification of everything in this repository and of nothing else; a hosted service has its own specification, kept with it (SPEC 0.2). The order of precedence is SPEC 0.8: the specification is intent, `docs/ARCHITECTURE.md` is what is built, `docs/SPEC-STATUS.md` maps one to the other, and a decision recorded in this file after the specification's date wins over it. A session builds a specification item only when `docs/PLAN.md` names it.
 
 **What it changes.** The specification of 2026-10-27 is replaced. `docs/SAAS-LAUNCH-REPORT.md` (2026-10-31) is superseded and removed from the repository, and its plan is withdrawn: it was never entered in `PLAN.md` and was never recorded as decisions here, except for the deploy from release tags (ADR-146, now superseded as a plan by ADR-148). `PLAN.md` instead carries one milestone per gate step of SPEC 20.2 (M18 to M24), and `docs/SESSION-PROMPTS.md` keeps only prompts for workbench work. The October specification's 59 feature numbers are retired; `docs/SPEC-STATUS.md` keeps them in a column.
 
 ### ADR-164: Where the code contradicts what the specification calls "as built", the specification wins, with two corrections to its text
-2026-12-09 · Accepted. Decided by Shubham on 2026-12-09, on the list in the pull request that realigned the documents (the last sections of `docs/SPEC-STATUS.md`).
+2026-12-09 · Accepted. Decided by the maintainer on 2026-12-09, on the list in the pull request that realigned the documents (the last sections of `docs/SPEC-STATUS.md`).
 
 **Decision.**
 
@@ -2029,7 +2028,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 
 ### ADR-171: Deploy your own: the deploy workflow runs by hand only, with the caller's own values, and the closed beta's site no longer deploys from this repository
 
-2026-12-10 · Accepted. M18.6, SPEC 17.11, 17.12 and 18.5. Released by Shubham on 2026-12-10 ("we will retire old site now"), which was the word ADR-164 held this task for. Replaces ADR-146.
+2026-12-10 · Accepted. M18.6, SPEC 17.11, 17.12 and 18.5. Released by the maintainer on 2026-12-10 ("we will retire old site now"), which was the word ADR-164 held this task for. Replaces ADR-146.
 
 **Context.** SPEC 17.12 says this repository deploys nothing by itself and holds no deployment secrets; a server is deployed by the "deploy your own" workflow, started by hand in a copy of the repository with the domain, Worker name and secrets that copy provides. Until now `.github/workflows/deploy.yml` deployed every pushed release tag to the closed beta's site (ADR-146) with this repository's secrets, and the guides were written for that one site. M18.5 (ADR-170) already made the domain and the Worker's name inputs. The closed beta at `clearfea.triyalabs.com` had no other testers left and is retired.
 
@@ -2046,7 +2045,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 
 ### ADR-172: The launch scope is all of Phase 0: the rows no gate step names are placed, the order across the gate is fixed, and no date drives it
 
-2026-12-10 · Accepted by Shubham on 2026-12-10, with every recommendation as written. Asked for by Shubham on 2026-12-10: a detailed plan to the launch that covers the scope of `docs/SPEC.md`, ordered by what depends on what and not by a date.
+2026-12-10 · Accepted by the maintainer on 2026-12-10, with every recommendation as written. Asked for by the maintainer on 2026-12-10: a detailed plan to the launch that covers the scope of `docs/SPEC.md`, ordered by what depends on what and not by a date.
 
 **Context.** The specification states the launch scope twice. SPEC 0.5 lists Phase 0 as a set of features, and Sections 2 to 19 mark each row with its phase. SPEC 20.2 lists seven gate steps with their contents and exit tests, and `PLAN.md` has one milestone per step. The two do not cover the same ground: `docs/SPEC-STATUS.md` found 81 Phase 0 rows that are not fully built and that the contents of no gate step name. ADR-164 item 4 left them unplaced until their gate step started. A plan for the whole launch cannot be judged with a ninth of its rows undecided, and several of those rows are things other launch work depends on: the admin's reclassify and grant actions are in the browser test SPEC 19.5 asks for; the nightly verification run is what keeps the examples' stored runs current (13.4); the restore drill is due "before a server is opened to users" (17.10).
 
@@ -2073,7 +2072,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 
 ### ADR-173: Gate step 2 in detail: M19 as 34 tasks after its tooling task, and fifteen readings of the specification where it is unclear, contradicts itself or contradicts the code
 
-2026-12-10 · Accepted by Shubham on 2026-12-10, with every one of the fifteen readings as proposed. Written by the planning session that opens gate step 2 (`PLAN.md`, "Each milestone opens with a short planning pull request") and merged as proposed the same day; `PLAN.md` names the reading a task follows beside the task.
+2026-12-10 · Accepted by the maintainer on 2026-12-10, with every one of the fifteen readings as proposed. Written by the planning session that opens gate step 2 (`PLAN.md`, "Each milestone opens with a short planning pull request") and merged as proposed the same day; `PLAN.md` names the reading a task follows beside the task.
 
 **Context.** ADR-172 listed M19.0 to M19.14 with one line each. Read against the code, eight of them are too large for one pull request that one person can review: the four workspaces (M19.2) also carried the layout of SPEC 13.1 and the Simple and Advanced modes; spaces (M19.4) is a migration over every owned table and then a change to every module of the data-access layer, which SPEC 17.7 rule 1 wants in two steps; the launch examples (M19.6) are a manifest, a loader, twelve models and two tabs; visitor mode (M19.7) is routes without sign-in, a read-only workbench and a copy. Reading SPEC 13, 14, 16 and the sections they cite beside the code also found places where the specification does not say enough to build from, says two things, or says "as built" of something that is built otherwise.
 
@@ -2109,7 +2108,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 
 ### ADR-174: Spaces: which records a space owns, the system space and its one writer, file keys by space, and how the change is rolled back
 
-2026-12-10 · Accepted by Shubham on 2026-12-10, by merging the pull request that built it, item 3 (the usage ledger stays the account's) included. Written by the session that builds the migration, before it. M19.4a, SPEC 14.2 and 17.7 rules 1 and 3; reading 8 of ADR-173. The pull request was sensitive (the data-access layer, a migration over every owned table): the maintainer read the migration, and merging it accepted this record.
+2026-12-10 · Accepted by the maintainer on 2026-12-10, by merging the pull request that built it, item 3 (the usage ledger stays the account's) included. Written by the session that builds the migration, before it. M19.4a, SPEC 14.2 and 17.7 rules 1 and 3; reading 8 of ADR-173. The pull request was sensitive (the data-access layer, a migration over every owned table): the maintainer read the migration, and merging it accepted this record.
 
 **Context.** Every record names its owner (`owner_id`, a user), and every file is stored under `owners/<user id>/`. SPEC 14.2 puts a **space** between the two: each user has one personal space whose id is the user's id, and one system-owned space holds the examples and verification cases. SPEC 17.7 rule 1 wants such a change in two steps (add and backfill, then switch) so that a deploy can be rolled back; M19.4a is the first step and M19.4b the second. The task asks this record to settle five things before the migration is written: which tables are space-owned, the system space's id and owner, how it is written when no signed-in user may write it, what a file key is for one of its records, and how a deploy is rolled back.
 
@@ -2156,7 +2155,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 
 ### ADR-176: The four workspaces as built: one entry per command of 13.3, where a tree node belongs, what the viewer draws, and the offers
 
-2026-12-10 · Accepted by Shubham on 2026-12-10, by merging the pull request that built it after its screenshots and its table, with the five names and places of item 3 as built. Made by the session that built M19.2a. Items 3, 6 and 7 change what a user sees in ways the specification leaves open; the maintainer looks at the pull request's screenshots and its table before it merges (ADR-173), and accepting this record is part of that look.
+2026-12-10 · Accepted by the maintainer on 2026-12-10, by merging the pull request that built it after its screenshots and its table, with the five names and places of item 3 as built. Made by the session that built M19.2a. Items 3, 6 and 7 change what a user sees in ways the specification leaves open; the maintainer looks at the pull request's screenshots and its table before it merges (ADR-173), and accepting this record is part of that look.
 
 **Context.** M19.2a draws the ribbon as the four workspaces of SPEC 13.2 with the commands of 13.3 "that exist", each "in the tab and group 13.3 gives it, under the name 13.3 gives it" (ADR-173 reading 2), with the switcher, the keys, the tree node that opens its workspace, the switcher's marks and the two offers. ADR-175 left the registry with today's 55 names and a first reading of their places, three of them a judgement. Reading 2 says a control 13.3 does not name "stays inside the command it belongs to". Neither says how such a command is drawn, which 13.3 name a panel that holds several of 13.3's commands takes, what the viewer shows when the workspace and the tree node open disagree, or how an offer looks.
 
@@ -2863,7 +2862,7 @@ For usage this means (SPEC 15): there is no money in the workbench. Every mesh a
 
 ### ADR-210: Gate step 3 in detail: M20 as 40 tasks, and thirteen readings of the specification where it is unclear, leaves a question to the maintainer or differs from the engine
 
-2026-12-11 · Accepted by Shubham on 2026-12-11, with every one of the thirteen readings as proposed. Written by the planning session that opens gate step 3 (`PLAN.md`, "Each milestone opens with a short planning pull request") and merged the same day; `PLAN.md` names the reading a task follows beside the task. Readings 1 and 2 answer SPEC 21.2 questions 3 and 4: linear hexahedra are not offered at launch, and preparations are numbered with their last step beside the number.
+2026-12-11 · Accepted by the maintainer on 2026-12-11, with every one of the thirteen readings as proposed. Written by the planning session that opens gate step 3 (`PLAN.md`, "Each milestone opens with a short planning pull request") and merged the same day; `PLAN.md` names the reading a task follows beside the task. Readings 1 and 2 answer SPEC 21.2 questions 3 and 4: linear hexahedra are not offered at launch, and preparations are numbered with their last step beside the number.
 
 **Context.** ADR-172 listed M20.1 to M20.14 with one line each. Read against the code and against the engine's repository at its `main` of 2026-12-10 (about 37,000 lines of Python in `mesh0_mesher`, its own recipe of eleven step kinds, a committed part corpus and a pilot suite of 62 models fetched from other repositories), most of them are too large for one pull request that one person can review: the adapter is an import path, a check report and a sweep classifier; preparations are a record, a schema and job, an API, a matcher and the files stored once; hexahedra touch the deck generator, the bonds, the result reader and the browser's cut planes, each physics-critical on its own; the Prepare ribbon is fourteen commands in five groups. Reading SPEC 3, 4, 5, 7.1, 13.3, 19.5 and 21 beside the code and the engine also found two questions the specification leaves to the maintainer for this step, and places where it does not say enough to build from or where the engine is built otherwise.
 
@@ -3544,7 +3543,7 @@ Every part of the corpus that imports: 46 of 46 hold the rule (G03, I01 and J02 
 
 ### ADR-239: Robustness on generated parts and on files from outside the project: families of parts with a known answer for each, openly licensed files fetched at run time, both judged by the machine and held to a baseline
 
-2026-12-12 · Accepted by Shubham on 2026-12-12: he asked for meshing and geometry preparation to be tested on a wide variety of generated geometry with plausible real-life edge cases, approved the generated families, and for real files asked for openly licensed model datasets (MIT acceptable) tested locally without committing them. Written by a planning session; documents only (`PLAN.md`, `PROGRESS.md`, `SPEC-STATUS.md`). No code, no migration.
+2026-12-12 · Accepted by the maintainer on 2026-12-12: he asked for meshing and geometry preparation to be tested on a wide variety of generated geometry with plausible real-life edge cases, approved the generated families, and for real files asked for openly licensed model datasets (MIT acceptable) tested locally without committing them. Written by a planning session; documents only (`PLAN.md`, `PROGRESS.md`, `SPEC-STATUS.md`). No code, no migration.
 
 **Context.** The engine corpus tier of SPEC 19.5 is the engine's part corpus (about fifty parts in groups A to J, `verification/corpus/`, each with closed-form truth) and its 62 pilot models, fetched at run time (ADR-210 reading 3; M20.1b brings them into the phase-end run with a baseline). The corpus holds each difficulty at one or two values, so it finds only the faults its parts happen to hold. The faults found on `main` during M20 were of a few kinds, and each is a point on a sweep the corpus does not make:
 
@@ -6305,7 +6304,7 @@ A curve mesh of a few seconds without size fields took 32 to 36 s with `ctc-02`'
 
 ### ADR-321: Gate step 6 in detail: M23 as eleven tasks, the host measured first through the server from the Actions tab with a short benchmark, the lanes refusing nothing until the estimator is refitted, and eleven readings of the specification
 
-2026-12-18 · Accepted by Shubham on 2026-12-18, with every one of the eleven readings as proposed. Written by the planning session that opens gate step 6 (`PLAN.md`, "Each milestone opens with a short planning pull request"); `PLAN.md` names the reading a task follows beside the task.
+2026-12-18 · Accepted by the maintainer on 2026-12-18, with every one of the eleven readings as proposed. Written by the planning session that opens gate step 6 (`PLAN.md`, "Each milestone opens with a short planning pull request"); `PLAN.md` names the reading a task follows beside the task.
 
 **Context.** ADR-172 listed M23.1 to M23.5 with one line each. Read against the code on `main` at `ac5c19d`:
 
@@ -6370,7 +6369,7 @@ A curve mesh of a few seconds without size fields took 32 to 36 s with `ctc-02`'
 
 ### ADR-323: Gate step 5 in detail: M22 as nine touchpoint tasks and seven tasks for the Phase 0 rows no task named, two rows left for after launch, and thirteen readings of the specification
 
-2026-12-18 · Accepted by Shubham on 2026-12-18, with every one of the thirteen readings as proposed. Written by the planning session that opens gate step 5 (`PLAN.md`, "Each milestone opens with a short planning pull request"), in the form of ADR-173 and ADR-210; `PLAN.md` names the reading a task follows beside the task. Documents only: no code, no physics-critical module, ledger or extension seam changes with it. Merged the same day.
+2026-12-18 · Accepted by the maintainer on 2026-12-18, with every one of the thirteen readings as proposed. Written by the planning session that opens gate step 5 (`PLAN.md`, "Each milestone opens with a short planning pull request"), in the form of ADR-173 and ADR-210; `PLAN.md` names the reading a task follows beside the task. Documents only: no code, no physics-critical module, ledger or extension seam changes with it. Merged the same day.
 
 **Context.** ADR-172 listed M22.1 to M22.6 with one line each, the places of SPEC 17.15 where the screens follow the server's capabilities. ADR-173 item 4 and ADR-210 item 4 left four questions for this planning: how the bot-check's token reaches `checkSignUp` across the provider's redirect (ADR-166 item 3), where a newly signed-in waiting account lands and whether a standing's words may carry a link, what Feedback sends when the `feedback` capability names a route, and the sign-in screen's words about a closed beta. Read against the code on `main` (ac5c19d): `GET /api/capabilities` and its open default are built (M18.1, M18.2) and the web app reads it once a page (`apps/web/src/api/capabilities.ts`), but only the sign-in screen's providers (M19.8), the visitor routes (M19.7a) and the meter's quota half (M18.4) follow it; the session carries `standing` and `standingMessage` (M18.2) and nothing on screen shows them; `GET /api/load` answers (M18.3) and nothing reads it; a refusal's `retryAt` is passed (M18.2) and not shown; Publish, Feedback, the bell and the footer's links and commits do not exist; "closed beta" is still written on the sign-in screen, in the texts of a refused sign-in and on the landing page. The specification also does not say which route Publish calls (14.4 names none, and the capability is a boolean), and places the load indicator in two places (13.1, 17.15). Separately, the reading of `PLAN.md` made on 2026-12-18 found nine Phase 0 rows that no task names, though the gate is to build every Phase 0 must-have but those on the "After the launch gate" list (ADR-172): this planning is the interface lane's next, so it places them.
 
@@ -7400,7 +7399,7 @@ He also named a fault of his own finding: in Results a click anywhere on the mod
 
 ### ADR-369: Three tasks for a solver host (M23.1c, M24.19, M24.20), and two readings of the plan: a task may be built ahead of what it waits for, and a pre-release tag may come before M23 closes
 
-2026-12-20 · Written by a planning session under the maintainer's word of 2026-12-09 to drive the plan; documents only, merged under his word of 2026-12-10. Reading 2 accepted by Shubham on 2026-12-20 ("Pre release tag yes"); reading 1 is the coordinator's reading of the plan's "Waits for", made under the same word to drive the plan.
+2026-12-20 · Written by a planning session under the maintainer's word of 2026-12-09 to drive the plan; documents only, merged under his word of 2026-12-10. Reading 2 accepted by the maintainer on 2026-12-20 ("Pre release tag yes"); reading 1 is the coordinator's reading of the plan's "Waits for", made under the same word to drive the plan.
 
 **Context.** Three gaps were found while a solver host of a size other than SPEC 10.4's table 1 was being prepared, read against `main` at 6d84d75:
 
