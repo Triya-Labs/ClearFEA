@@ -415,7 +415,7 @@ class AdminJobLogResponse(BaseModel):
 
 class AdminAlert(BaseModel):
     """
-    Something the admin should act on, shown on the dashboard only (Shubham, 2026-10-22).
+    Something the admin should act on, shown on the dashboard only.
     """
 
     model_config = ConfigDict(

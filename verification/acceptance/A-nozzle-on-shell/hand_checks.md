@@ -40,7 +40,7 @@ save two views, fill in the report's title block and make the report, and downlo
 result files. No file was edited by hand and no value was written through the API. The
 screenshots are in the project's `m9.5/` folder.
 
-The check names the laptop; that run belongs to M9.2 (Shubham's laptop), so check 1 stays open
+The check names the laptop; that run belongs to M9.2 (the maintainer's laptop), so check 1 stays open
 until then. Two things to know for it:
 
 - The run panel estimates 13 GiB of solver memory for the 12 mm mesh and marks the medium

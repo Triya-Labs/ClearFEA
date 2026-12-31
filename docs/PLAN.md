@@ -209,7 +209,7 @@ Order: M10.1, then M10.2; M10.3 to M10.6 after it (M10.3 and M10.4 both change t
 
 ## Closed beta redesign (M11 to M17)
 
-**Approved by Shubham on 2026-10-22, with an autodrive for these milestones.** Shubham asked for a redesign of the closed beta after the colleagues' first feedback and the AWS bill (thread "Closed beta redesign plan"): the solver moves from AWS Fargate to one always-on Contabo VPS (8 vCPU, 24 GB) run by a compute manager, Cloudflare Access hides the site until the public beta, the admin page becomes a dashboard, and the workbench gets a projects home and a SimScale-style tree. ADR-106 to ADR-119 are accepted. His answers: AWS off until production and its resources deleted; a Contabo Cloud VPS 8 on a monthly plan that nothing creates or replaces automatically; the repository stays private; Access stays for the closed beta; alerts on the dashboard only; the PaStiX to SPOOLES retry; statistics only for support; any change makes a new run; usage shown, nothing charged against a balance; the starting limits as proposed.
+**Approved by the maintainer on 2026-10-22, with an autodrive for these milestones.** The maintainer asked for a redesign of the closed beta after the colleagues' first feedback and the AWS bill (thread "Closed beta redesign plan"): the solver moves from AWS Fargate to one always-on Contabo VPS (8 vCPU, 24 GB) run by a compute manager, Cloudflare Access hides the site until the public beta, the admin page becomes a dashboard, and the workbench gets a projects home and a SimScale-style tree. ADR-106 to ADR-119 are accepted. His answers: AWS off until production and its resources deleted; a Contabo Cloud VPS 8 on a monthly plan that nothing creates or replaces automatically; the repository stays private; Access stays for the closed beta; alerts on the dashboard only; the PaStiX to SPOOLES retry; statistics only for support; any change makes a new run; usage shown, nothing charged against a balance; the starting limits as proposed.
 
 Two threads at a time: thread A takes M11.1, M12, M13 and M16; thread B takes M11.2, M11.3, M14, M15 and M17. Colleagues come back once M12 and M14 are done.
 
@@ -301,7 +301,7 @@ M16.1 then M16.2; M16.3 and M16.4 beside them.
 
 ## The launch gate (M18 to M24) and the interface polish (M25)
 
-**Decided by Shubham on 2026-12-09** (ADR-148 to ADR-163, specification version 3.0). The workbench is ready for a public launch when every step of SPEC 20.2 is green. The gate decides, not a date. One milestone below is one gate step, with the step's contents as numbered tasks and the step's exit test. M19, M20 and M21 are the bulk of the work and can overlap; the others run in order, apart from the tasks that "The launch scope and the order across milestones" below lets start early.
+**Decided by the maintainer on 2026-12-09** (ADR-148 to ADR-163, specification version 3.0). The workbench is ready for a public launch when every step of SPEC 20.2 is green. The gate decides, not a date. One milestone below is one gate step, with the step's contents as numbered tasks and the step's exit test. M19, M20 and M21 are the bulk of the work and can overlap; the others run in order, apart from the tasks that "The launch scope and the order across milestones" below lets start early.
 
 How to read a task:
 

@@ -15,7 +15,7 @@ Context for this session (read before doing anything):
 
 - Repository: ClearFEA, the open-source workbench. Follow CLAUDE.md, including its start-of-session and end-of-session steps.
 - Which document says what (SPEC 0.8): docs/SPEC.md (version 3.0) is intent and is not changed in passing; docs/ARCHITECTURE.md is what is built; docs/SPEC-STATUS.md maps one to the other; docs/DECISIONS.md records decisions, and a decision dated after the specification wins over it; docs/PLAN.md says what may be built now.
-- Maintainer: Shubham. He decides product questions. A decision that is not in docs/DECISIONS.md is proposed in the pull request description, never assumed.
+- Maintainer: Triya Labs. The maintainer decides product questions. A decision that is not in docs/DECISIONS.md is proposed in the pull request description, never assumed.
 - Build only what the prompt names. If the prompt and the specification disagree, stop and say so in the pull request.
 - This repository is the whole workbench, complete for one organisation running its own server. Nothing about any hosted service goes into a file, a commit message, a branch name or a pull request (CLAUDE.md, hard rules). Where a server adds a rule of its own, say "a server's own rule" and name the seam interface.
 - Mark "as built" and "planned" explicitly and never describe a planned thing as existing. Confirm a status against the code, not against docs/PROGRESS.md.
