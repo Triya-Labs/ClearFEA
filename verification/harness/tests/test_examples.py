@@ -37,11 +37,13 @@ from harness.examples import (
     case_folders,
     chosen,
     compared_rows,
+    compared_versions,
     decide,
     downloaded_rows,
     fingerprint,
     held_pin,
     held_report,
+    left_out_words,
     load,
     make_report,
     read_manifest,
@@ -899,3 +901,96 @@ def test_all_takes_every_example_and_every_case() -> None:
         chosen(["V-01"], cases=False, everything=True)
     with pytest.raises(ValueError, match="V-999"):
         chosen(["V-999"], cases=False, everything=False)
+
+
+def test_versions_chooses_which_versions_a_stored_run_is_compared_by() -> None:
+    """M24.45 (ADR-430): --versions names the versions compared, every one by default."""
+    assert compared_versions("clearfea,deckFormat,calculix,gmsh") == tuple(examples.VERSIONS)
+    # In VERSIONS' order, whatever the list's, spaces and a trailing comma taken.
+    assert compared_versions(" gmsh, deckFormat ,calculix,") == ("deckFormat", "calculix", "gmsh")
+    with pytest.raises(ValueError, match="clearfea, deckFormat, calculix, gmsh; occt is not one"):
+        compared_versions("gmsh,occt")
+    with pytest.raises(ValueError, match="it names none"):
+        compared_versions(" , ")
+
+    keys = compared_versions("deckFormat,calculix,gmsh")
+    release = {**NOW, "clearfea": "0.25.0+abc1234"}
+    # Only the ClearFEA version differs: compared by every version it is loaded again, without
+    # the ClearFEA version it is not.
+    assert version_change(NOW, release) == (
+        "the server's workers run other versions: ClearFEA 0.24.0 to 0.25.0+abc1234"
+    )
+    assert version_change(NOW, release, keys) is None
+    # A version that is still compared still loads it, and names only what is compared.
+    solver = {**release, "calculix": "2.23"}
+    assert version_change(NOW, solver, keys) == (
+        "the server's workers run other versions: CalculiX 2.22 to 2.23"
+    )
+    assert version_change(None, release, keys) == (
+        "the versions that made its stored run are not known"
+    )
+    assert left_out_words(keys) == (
+        "Stored runs were compared by deck format, CalculiX, Gmsh alone (--versions): "
+        "one made by another ClearFEA was kept."
+    )
+
+
+class SystemSpaceApi(FakeApi):
+    """FakeApi as main() reaches it: the system space holds `held`, whose stored run is `run`."""
+
+    def __init__(self, held: dict[str, Any], run: dict[str, Any], software: dict[str, Any]) -> None:
+        super().__init__(report=MADE, job={"id": "j1", "status": "succeeded", "software": software})
+        self.held, self.run = held, run
+        self.queue_patience = 0.0
+
+    def sign_in_system(self) -> None:
+        self.sent.append(("POST", "/api/session/verification?account=system", None))
+
+    def json(self, method: str, path: str, body: Any = None) -> Any:
+        if path == "/api/examples":
+            self.sent.append((method, path, body))
+            return {"examples": [self.held]}
+        if method == "GET" and path == f"/api/runs/{self.held['runId']}":
+            self.sent.append((method, path, body))
+            return {"run": self.run}
+        return super().json(method, path, body)
+
+
+@pytest.mark.parametrize(
+    ("flags", "code", "changed"),
+    [
+        ([], 1, True),
+        (["--versions", "clearfea,deckFormat,calculix,gmsh"], 1, True),
+        (["--versions", "deckFormat,calculix,gmsh"], 0, False),
+    ],
+)
+def test_the_loader_leaves_out_of_its_comparison_what_versions_leaves_out(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, flags: list[str], code: int, changed: bool
+) -> None:
+    """Through main(): a stored run made by another ClearFEA release alone is changed by default
+    and unchanged with the ClearFEA version left out, which the table says (M24.45, ADR-430)."""
+    plate = read_manifest()[0]
+    held = {"id": plate.id, "fingerprint": plate.fingerprint, "runId": "r1", "projectId": "p1"}
+    run = {"id": "r1", "software": NOW, "rawOutput": {"pinned": True}}
+    api = SystemSpaceApi(held, run, {**NOW, "clearfea": "0.25.0+abc1234"})
+    monkeypatch.setattr(examples, "Client", lambda base: api)
+    argv = ["examples", plate.id, "--api", "http://server", "--out", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", [*argv, "--expect-unchanged", *flags])
+    assert examples.main() == code
+    saved = json.loads((tmp_path / "results.json").read_text())
+    assert [r["status"] for r in saved] == ["changed" if changed else "unchanged"]
+    text = (tmp_path / "results.md").read_text()
+    assert ("ClearFEA 0.24.0 to 0.25.0+abc1234" in text) is changed
+    assert ("one made by another ClearFEA was kept" in text) is not changed
+    # Nothing was loaded either way.
+    assert not [s for s in api.sent if s[1].endswith("/loads") or s[1] == "/api/projects"]
+
+
+def test_versions_refuses_a_key_that_is_not_a_version(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(examples, "Client", lambda base: pytest.fail("no server is asked"))
+    argv = ["examples", "--api", "http://server", "--out", str(tmp_path), "--versions", "release"]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert examples.main() == 2
+    assert "release is not one of them" in capsys.readouterr().err
