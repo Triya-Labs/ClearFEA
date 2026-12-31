@@ -82,6 +82,8 @@ VERSIONS = {
     "calculix": "CalculiX",
     "gmsh": "Gmsh",
 }
+#: The flag that chooses which of VERSIONS are compared (M24.45, ADR-430); every one by default.
+VERSIONS_FLAG = "--versions"
 #: Verification cases that cannot be shown to a user as they are, each with the reason; the loader
 #: does not hold them in the system space and lists them with the reason (M19.6d). V-26 keeps its
 #: first-order mesh through the harness only (ADR-172), which the API refuses to run for a user
@@ -418,17 +420,42 @@ def software_of(job_or_run: dict[str, Any]) -> dict[str, Any] | None:
     return {key: software.get(key) for key in VERSIONS}
 
 
-def version_change(stored: dict[str, Any] | None, now: dict[str, Any]) -> str | None:
-    """How the versions the server's workers run now differ from those that made a stored run, in
-    words, or None when they are the same."""
+def compared_versions(text: str) -> tuple[str, ...]:
+    """The keys of VERSIONS a comma list of --versions names, in VERSIONS' order (M24.45,
+    ADR-430). An empty list, or a key that is not one of VERSIONS, is refused with the keys there
+    are."""
+    names = [name.strip() for name in text.split(",") if name.strip()]
+    unknown = [name for name in names if name not in VERSIONS]
+    if not names or unknown:
+        what = f"{', '.join(unknown)} is not one of them" if unknown else "it names none"
+        raise ValueError(f"{VERSIONS_FLAG} takes a comma list of {', '.join(VERSIONS)}; {what}.")
+    return tuple(key for key in VERSIONS if key in names)
+
+
+def version_change(
+    stored: dict[str, Any] | None, now: dict[str, Any], keys: tuple[str, ...] = tuple(VERSIONS)
+) -> str | None:
+    """How the versions of `keys` (every one of VERSIONS by default) that the server's workers run
+    now differ from those that made a stored run, in words, or None when they are the same."""
     if stored is None:
         return "the versions that made its stored run are not known"
     changed = [
         f"{VERSIONS[key]} {stored.get(key) or 'none'} to {now.get(key) or 'none'}"
-        for key in VERSIONS
+        for key in keys
         if stored.get(key) != now.get(key)
     ]
     return None if not changed else "the server's workers run other versions: " + ", ".join(changed)
+
+
+def left_out_words(keys: tuple[str, ...]) -> str:
+    """The table's line naming the versions of VERSIONS that --versions left out of the
+    comparison."""
+    left = [VERSIONS[key] for key in VERSIONS if key not in keys]
+    compared = [VERSIONS[key] for key in keys]
+    return (
+        f"Stored runs were compared by {', '.join(compared)} alone ({VERSIONS_FLAG}): "
+        f"one made by another {', '.join(left)} was kept."
+    )
 
 
 class WorkerVersions:
@@ -736,6 +763,14 @@ def main() -> int:
         help="load every definition again, even one whose definition and versions are unchanged",
     )
     parser.add_argument(
+        VERSIONS_FLAG,
+        default=",".join(VERSIONS),
+        help="a comma list of the versions an unchanged definition's stored run is compared by, "
+        f"of {', '.join(VERSIONS)}; default every one. Leaving clearfea out keeps a stored run "
+        "made by an earlier release of ClearFEA while the deck format, CalculiX and Gmsh are the "
+        "same (M24.45)",
+    )
+    parser.add_argument(
         "--expect-unchanged",
         action="store_true",
         help="load nothing; fail if any definition differs from what the system space holds",
@@ -744,6 +779,7 @@ def main() -> int:
 
     try:
         definitions = chosen(args.ids, args.cases, args.all)
+        keys = compared_versions(args.versions)
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
@@ -770,7 +806,7 @@ def main() -> int:
             try:
                 stored = api.json("GET", f"/api/runs/{entry['runId']}")["run"]
                 now = workers.get()
-                versions = None if now is None else version_change(software_of(stored), now)
+                versions = None if now is None else version_change(software_of(stored), now, keys)
             except ApiError as error:
                 problem = str(error).replace("\n", " ")
                 results.append(Result(definition, "failed", entry, problem=problem))
@@ -806,6 +842,8 @@ def main() -> int:
         text += f"\n\nThe server's workers run {now}."
     if workers.note is not None:
         text += f"\n\n{workers.note}"
+    elif workers.now is not None and keys != tuple(VERSIONS):
+        text += "\n\n" + left_out_words(keys)
     left_out = [r.definition.id for r in results if r.lines_left_out]
     if left_out:
         text += (

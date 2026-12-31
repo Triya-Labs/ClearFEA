@@ -4,6 +4,10 @@ What changed for users of ClearFEA, release by release. The format follows Keep 
 
 ## Unreleased
 
+### Changed
+
+- **Examples need not be loaded again at every release.** The examples loader can compare a stored example run by the deck format, CalculiX and Gmsh alone (`--versions deckFormat,calculix,gmsh`), so a new release of ClearFEA that changes none of them keeps the examples' stored runs instead of running every example again. Without the option every version is compared, as before.
+
 ## 0.11.2 - 2026-12-30
 
 ### Fixed
