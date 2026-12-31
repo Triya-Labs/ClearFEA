@@ -1833,6 +1833,7 @@ Ideas that came up during work and are outside the current milestone. Do not bui
 ### 2026-12-31
 
 - M24.45, the examples loader compares the versions an operator names (ADR-430; added to M24 in this pull request; the verification harness only). Every release named a new ClearFEA version of the worker, release number and commit, so every unchanged definition was loaded again at each release. `--versions` takes a comma list of `clearfea`, `deckFormat`, `calculix`, `gmsh`, every one by default; an unknown name exits 2 before the server is asked; the table names the versions left out. Tests in `verification/harness/tests/test_examples.py`, through `main()` too.
+- Release 0.11.3's change, in the same pull request: the version files raised to 0.11.3 and `CHANGELOG.md`'s `## 0.11.3 - 2026-12-31` written with this option and the owner's name in the repository's documents (Triya Labs; the contributor licence agreement's version 1.1, merged just before), Unreleased left empty. The tag is the maintainer's.
 
 ### 2026-12-30
 
