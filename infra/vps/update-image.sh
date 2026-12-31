@@ -38,7 +38,7 @@ REPOSITORY=clearfea-worker
 CURRENT=$REPOSITORY:current
 MANAGER=clearfea-manager
 HOST_LABEL=clearfea.manager.host
-USER_AGENT="ClearFEA-image-updater/1.0 (+https://github.com/shubhs650/ClearFEA)"
+USER_AGENT="ClearFEA-image-updater/1.0 (+https://github.com/Triya-Labs/ClearFEA)"
 
 die() {
   echo "update-image: $*" >&2

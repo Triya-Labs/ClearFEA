@@ -10,7 +10,7 @@ How each case is built and where its reference values come from: [VERIFICATION.m
 ## Where these numbers come from
 
 - **Verification cases**: the [phase-end run](https://github.com/Triya-Labs/ClearFEA/actions/runs/52117712604) on `main` at commit 0b04bf5, the release tag v0.11.0, on 2026-12-27 (`make verify` in GitHub Actions, ADR-037). Full tier; 59 cases, 720 of 720 checks within tolerance. Software: clearfea 0.11.0+0b04bf5, deckFormat 8, calculix 2.21, gmsh 4.15.2, occt 7.8.1.
-- **Acceptance cases**: the [Live checks run](https://github.com/shubhs650/ClearFEA/actions/runs/39434864276) on `main` at commit ec3dd18 on 2026-10-20, against the live site https://clearfea.triyalabs.com on its standard solver machine (4 vCPU, 16 GB; ADR-095, ADR-104). The phase-end run does not run them. Full tier; 2 cases, 34 of 34 checks within tolerance. Software: clearfea 0.0.0+ec3dd185675ab368bf069b7c475efb753e1ec628, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1.
+- **Acceptance cases**: the [Live checks run](https://github.com/Triya-Labs/ClearFEA/actions/runs/39434864276) on `main` at commit ec3dd18 on 2026-10-20, against the live site https://clearfea.triyalabs.com on its standard solver machine (4 vCPU, 16 GB; ADR-095, ADR-104). The phase-end run does not run them. Full tier; 2 cases, 34 of 34 checks within tolerance. Software: clearfea 0.0.0+ec3dd185675ab368bf069b7c475efb753e1ec628, deckFormat 5, calculix 2.21, gmsh 4.15.2, occt 7.8.1.
 
 To produce the same tables: `VERIFY_TIER=full make verify` for the verification cases and `VERIFY_TIER=full CASES="A B" make verify` for the acceptance cases (verification/README.md).
 

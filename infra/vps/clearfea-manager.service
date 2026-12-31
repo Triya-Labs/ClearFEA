@@ -11,7 +11,7 @@
 
 [Unit]
 Description=ClearFEA compute manager
-Documentation=https://github.com/shubhs650/ClearFEA/blob/main/docs/DEPLOYMENT.md
+Documentation=https://github.com/Triya-Labs/ClearFEA/blob/main/docs/DEPLOYMENT.md
 Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target

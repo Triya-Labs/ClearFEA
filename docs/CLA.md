@@ -1,6 +1,6 @@
 # ClearFEA Individual Contributor Licence Agreement
 
-Version 1.0, 2026-12-09
+Version 1.1, 2026-12-31
 
 ## Why this agreement exists
 
@@ -17,7 +17,7 @@ What signing means:
 
 ## The agreement
 
-Thank you for your interest in ClearFEA (the "Project"). The Project is owned and maintained by **SHUBHAM SHIVAJI PATIL**, an individual (the "Owner"). "Owner" includes the Owner's successors and assigns, among them any company or other legal entity to which the Owner transfers the Project.
+Thank you for your interest in ClearFEA (the "Project"). The Project is owned and maintained by **Triya Labs** (the "Owner"). "Owner" includes the Owner's successors and assigns, among them any company or other legal entity to which the Owner transfers the Project.
 
 To make clear the rights granted with Contributions from any person, the Owner must have a contributor licence agreement on record for each contributor, stating that contributor's agreement to the terms below. This agreement is for Your protection as a contributor as well as the protection of the Owner and the Project's users. It does not change Your right to use Your own Contributions for any other purpose.
 
